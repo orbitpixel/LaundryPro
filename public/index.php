@@ -11,6 +11,7 @@ require dirname(__DIR__) . '/app/booking_views.php';
 require dirname(__DIR__) . '/app/order_management.php';
 require dirname(__DIR__) . '/app/order_management_views.php';
 require dirname(__DIR__) . '/app/billing.php';
+require dirname(__DIR__) . '/app/branding.php';
 require dirname(__DIR__) . '/app/billing_views.php';
 require dirname(__DIR__) . '/app/reports.php';
 require dirname(__DIR__) . '/app/report_views.php';
@@ -18,8 +19,10 @@ require dirname(__DIR__) . '/app/notifications.php';
 require dirname(__DIR__) . '/app/notification_views.php';
 
 try {
-    start_web_session();
     $route = is_string($_GET['r'] ?? null) ? $_GET['r'] : 'home';
+    // Public PWA metadata contains the trading name only, without creating a session.
+    if ($route === 'manifest') app_manifest_response();
+    start_web_session();
     $post = $_SERVER['REQUEST_METHOD'] === 'POST';
     if ($post) require_csrf();
     $user = current_user();
@@ -336,11 +339,11 @@ try {
     } else {
         http_response_code(404);
         page_header('Not found',$user);
-        echo '<main id="main" class="container py-5"><h1>Page not found</h1><a href="'.e(url()).'">Back to LaundryPro</a></main>';
+        echo '<main id="main" class="container py-5"><h1>Page not found</h1><a href="'.e(url()).'">Back to '.e(app_brand_name()).'</a></main>';
         page_footer();
     }
 } catch (Throwable $ex) {
     error_log('LaundryPro: ' . get_class($ex) . ' / ' . $ex->getCode());
     if (!headers_sent()) http_response_code(500);
-    echo '<h1>Something went wrong</h1><p>Please try again later. If you are setting up LaundryPro, check your PHP and database configuration.</p>';
+    echo '<h1>Something went wrong</h1><p>Please try again later. If you are setting up the application, check your PHP and database configuration.</p>';
 }

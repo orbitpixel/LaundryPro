@@ -55,3 +55,12 @@ a:hover{color:var(--deep);}
 .booking-total{color:var(--ink);}
 @media(min-width:992px){.booking-summary{position:sticky;top:1rem;}}
 @media(max-width:575px){.booking-rate{gap:.5rem}.booking-quantity{gap:.2rem}.booking-quantity .btn{width:36px}.booking-qty{width:52px}.booking-rate-info{font-size:.9rem}}
+
+/* Saved trading names may be longer than the default wordmark. */
+.brand{min-width:0;max-width:100%;}
+.brand-mark{flex:0 0 auto;}
+.brand .brand-word{min-width:0;line-height:1.15;overflow-wrap:anywhere;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.app-footer-name{min-width:0;overflow-wrap:anywhere;}
+.app-developer-credit{display:block;line-height:1.5;}
+.app-developer-credit a{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;}
+.app-developer-credit a:hover{color:var(--green);}

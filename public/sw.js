@@ -3,7 +3,7 @@
 // order data, addresses, receipts or any POST. No offline background submission.
 const scope=new URL(self.registration.scope);
 const prefix='laundrypro-offline:'+scope.pathname+':';
-const cacheName=prefix+'v1';
+const cacheName=prefix+'v2';
 const offline=new URL('offline.html',scope).href;
 self.addEventListener('install',event=>{
     event.waitUntil((async()=>{
@@ -28,7 +28,7 @@ self.addEventListener('fetch',event=>{
         try { return await fetch(request,{cache:'no-store'}); }
         catch (_) {
             const cache=await caches.open(cacheName);
-            return (await cache.match(offline))||new Response('LaundryPro is offline. Reconnect and retry.',{status:503,headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'no-store'}});
+            return (await cache.match(offline))||new Response('The app is offline. Reconnect and retry.',{status:503,headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'no-store'}});
         }
     })());
 });

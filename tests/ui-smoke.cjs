@@ -182,6 +182,17 @@ async function checkOverflow(page,label) {
         const manifestResponse=await customer.request.get(new URL(manifestLink,customer.url()).href);
         assert.equal(manifestResponse.ok(),true);
         const manifest=await manifestResponse.json();
+        assert.equal(manifest.name,'Updated Laundry');
+        assert.equal(manifest.short_name,'Updated Laundry');
+        assert.equal(await customer.locator('.brand-word').textContent(),'Updated Laundry');
+        assert.equal(await owner.locator('.brand-word').textContent(),'Updated Laundry');
+        assert.match(await customer.title(),/Updated Laundry$/);
+        assert.match(await owner.title(),/Updated Laundry$/);
+        assert.equal(await customer.locator('.app-developer-credit a').getAttribute('href'),'https://papermuglab.com/');
+        assert.equal(await owner.locator('.app-developer-credit a').getAttribute('href'),'https://papermuglab.com/');
+        await customer.setViewportSize({width:320,height:700});
+        await checkOverflow(customer,'Customer name and developer credit at 320px');
+        await customer.setViewportSize({width:390,height:844});
         assert.equal(manifest.display,'standalone');
         assert.equal(manifest.scope,'./');
         assert.ok(manifest.icons.some(icon=>icon.sizes==='192x192')&&manifest.icons.some(icon=>icon.sizes==='512x512'));

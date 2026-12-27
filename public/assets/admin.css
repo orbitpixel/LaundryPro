@@ -133,3 +133,6 @@
 }
 @media(max-width:575px){.owner-topbar-date{display:none}.owner-topbar-title{font-size:.82rem}.owner-overview-grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.owner-pickup-card{padding:17px}.owner-pickup-value{font-size:2.25rem}.owner-stat{padding:15px!important;gap:6px}.owner-stat h2{font-size:.77rem}.owner-stat-value{font-size:1.7rem}.owner-stat-icon,.owner-pickup-icon{width:34px;height:34px;font-size:16px}.owner-pickup-top{gap:7px}.owner-pickup-label{font-size:.77rem}.owner-app .app-width{padding-left:14px;padding-right:14px}.owner-topbar{padding:10px 14px}.owner-app .app-footer{font-size:.7rem}.owner-app .owner-card-heading{margin-bottom:14px}}
 @media(prefers-reduced-motion:reduce){.owner-enhanced .owner-sidebar{transition:none;}}
+
+.owner-app .app-footer{flex-wrap:wrap;}
+.owner-sidebar-brand .brand{flex:1 1 auto;}

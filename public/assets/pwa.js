@@ -25,7 +25,7 @@
         }
         help.hidden=false;
         help.textContent=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-            ?'Open LaundryPro in Safari. Tap Share, then Add to Home Screen.'
+            ?'Open this app in Safari. Tap Share, then Add to Home Screen.'
             :'Open your browser menu and choose Install app or Add to Home screen if available.';
     });
     render();
