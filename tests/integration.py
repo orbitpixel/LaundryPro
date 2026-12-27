@@ -777,8 +777,8 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     managed_address=int(re.search(r'address-edit(?:&amp;|&)id=(\d+)',addr).group(1))
     managed_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543213'"))
     target_route=f"customer-edit&id={managed_id}"
-    assert "Manage Me" in request(owner,"customers&q=Manage+Me&status=active")
-    assert "Manage Me" not in request(owner,"customers&q=Manage+Me&status=disabled")
+    assert f'data-customer-id="{managed_id}"' in request(owner,"customers&q=Manage+Me&status=active")
+    assert f'data-customer-id="{managed_id}"' not in request(owner,"customers&q=Manage+Me&status=disabled")
     assert "No customers match" in request(owner,"customers&q=%25")
     request(owner,"customers&status=unknown",expected=400)
     request(customer,target_route,expected=403)
@@ -821,7 +821,7 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     stale_device,_=clone_browser(managed_jar,True)
     # A new browser with a copied session must fail after disable and after re-enable.
     assert "Customer disabled" in admin_customer_action(managed_id,"disable")
-    assert "Updated Customer" in request(owner,"customers&q=Updated+Customer&status=disabled")
+    assert f'data-customer-id="{managed_id}"' in request(owner,"customers&q=Updated+Customer&status=disabled")
     assert "Welcome back" in request(managed,"dashboard")
     request(managed,"notifications-summary",expected=403)
     assert "The mobile number or password is incorrect" in login_customer(managed,"9876543214")
@@ -843,7 +843,7 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     other_count=test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")
     historical_receipt=paper(document(owner,second,"receipt"))
     assert "Customer archived" in admin_customer_action(other_id,"delete")
-    assert "Other Customer" in request(owner,"customers&q=Other+Customer&status=archived")
+    assert f'data-customer-id="{other_id}"' in request(owner,"customers&q=Other+Customer&status=archived")
     assert "Welcome back" in request(other,"dashboard")
     assert "The mobile number or password is incorrect" in login_customer(other,"9876543211")
     assert test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")==other_count
