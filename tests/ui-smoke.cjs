@@ -174,6 +174,63 @@ async function checkOverflow(page,label) {
         await owner.setViewportSize({width:390,height:844});
         await checkOverflow(owner,'Reports mobile');
         await owner.screenshot({path:path.join(out,'admin-reports-mobile.png'),fullPage:true});
-        console.log('Browser checks: owner/customer UI, booking, payments, invoice/receipt PDFs, reports charts, date filters and CSV download passed.');
+        // Phase 7: customer PWA, scoped notification inboxes, live badge and safe offline fallback.
+        assert.equal(await owner.locator('link[rel=manifest]').count(),0,'Admin is not the installable customer interface');
+        await customer.goto(base+'dashboard',{waitUntil:'domcontentloaded'});
+        await customer.locator('[data-install-card]').waitFor({state:'visible'});
+        const manifestLink=await customer.locator('link[rel=manifest]').getAttribute('href');
+        const manifestResponse=await customer.request.get(new URL(manifestLink,customer.url()).href);
+        assert.equal(manifestResponse.ok(),true);
+        const manifest=await manifestResponse.json();
+        assert.equal(manifest.display,'standalone');
+        assert.equal(manifest.scope,'./');
+        assert.ok(manifest.icons.some(icon=>icon.sizes==='192x192')&&manifest.icons.some(icon=>icon.sizes==='512x512'));
+        for(const icon of manifest.icons){
+            const result=await customer.request.get(new URL(icon.src,manifestResponse.url()).href);
+            assert.ok(result.ok()&&(await result.body()).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'PNG install icon');
+        }
+        await customer.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:20000});
+        const bell=customer.locator('[data-notice-bell]');
+        const initialCount=Number(await bell.getAttribute('data-notice-unread'));
+        await owner.setViewportSize({width:1440,height:1000});
+        await owner.goto(base+'order-detail&id='+orderId,{waitUntil:'domcontentloaded'});
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Mark collected'}).click()]);
+        await customer.bringToFront();
+        await customer.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await customer.waitForFunction(n=>document.querySelector('[data-notice-label]').textContent===String(n+1)+' unread',initialCount,{timeout:40000});
+        await checkOverflow(customer,'Customer header with unread bell');
+        await bell.click();
+        await customer.getByRole('heading',{name:'Notifications',exact:true}).waitFor();
+        await customer.getByRole('heading',{name:'Laundry collected',exact:true}).first().waitFor();
+        await checkOverflow(customer,'Customer notification inbox');
+        await customer.screenshot({path:path.join(out,'customer-notifications.png'),fullPage:true});
+        await customer.locator('.lp-notice-row').first().getByRole('button',{name:'View order'}).click();
+        assert.equal(new URL(customer.url()).searchParams.get('id'),orderId);
+        await customer.goto(base+'notifications',{waitUntil:'domcontentloaded'});
+        await customer.getByRole('button',{name:'Mark all as read'}).click();
+        assert.ok(await customer.locator('[data-notice-count]').isHidden());
+        await customer.getByRole('link',{name:'Unread (0)'}).click();
+        await customer.getByText('You are all caught up').waitFor();
+        await owner.goto(base+'notifications',{waitUntil:'domcontentloaded'});
+        await owner.getByRole('heading',{name:'New pickup request',exact:true}).first().waitFor();
+        await checkOverflow(owner,'Owner notification inbox');
+        await owner.screenshot({path:path.join(out,'admin-notifications.png'),fullPage:true});
+        const cached=await customer.evaluate(async()=>{
+            const result=[];
+            for(const key of await caches.keys())for(const request of await (await caches.open(key)).keys())result.push(request.url);
+            return result;
+        });
+        assert.equal(cached.length,1);
+        assert.ok(cached[0].endsWith('/offline.html'),'Only the generic offline document is cached');
+        await customer.context().setOffline(true);
+        await customer.goto(base+'orders',{waitUntil:'domcontentloaded'});
+        await customer.getByRole('heading',{name:"You're offline"}).waitFor();
+        assert.equal(await customer.locator('form').count(),0);
+        assert.equal(await customer.getByText('Test Customer',{exact:true}).count(),0);
+        await customer.screenshot({path:path.join(out,'customer-offline.png')});
+        await customer.context().setOffline(false);
+        await customer.getByRole('link',{name:'Try again'}).click();
+        await customer.locator('.customer-nav').waitFor();
+        console.log('Browser checks: account UI, booking, payments, billing, reports, notifications, service worker, offline privacy and PWA manifest passed.');
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

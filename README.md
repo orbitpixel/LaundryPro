@@ -1,4 +1,4 @@
-# LaundryPro — Phase 6
+# LaundryPro — Phase 7
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -35,6 +35,26 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Customer order history and owner pickup request list/detail. New orders start as pickup requests, not confirmed appointments.
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
+
+## Phase 7 — Notifications and installable customer app
+
+- Customers and the owner have a private notifications inbox, header bell with unread count, read/unread filters, pagination, mark-all-read and direct access to the associated order. Read state persists per account. The owner also has a sidebar shortcut.
+- Customers receive confirmation, collection, processing, ready, delivered, cancellation, verified-payment, rejected-reference and payment-reset notifications. The owner receives new pickup requests and UPI references awaiting verification. Notifications commit in the same transaction as each successful booking or audit event. Retries do not duplicate them; failed actions do not produce updates.
+- The badge refreshes every 30 seconds while the page is visible, and on window focus or reconnect. Optional generic browser alerts require browser support and explicit permission. These alerts are foreground-only (they are not Web Push, SMS, email or WhatsApp, and cannot reliably notify a closed app). The inbox still records all updates while users are away and works without notification permission.
+- The customer dashboard offers an install button when the browser provides a native installation prompt, or manual browser-menu guidance. The manifest uses relative URLs, including for subdirectory XAMPP installations. Android/Chromium can install supported HTTPS sites; iOS users can select Share → Add to Home Screen in Safari. Installation UI and permission support vary by browser.
+- The service worker handles failed GET navigations with a generic offline page. It never caches account pages, QR codes, receipts, addresses, notification data or API responses; it does not queue or retry orders or payments. All business actions require an active connection. Static styles/fonts loaded from CDNs are not available offline. Only the customer-facing pages advertise the installable app.
+- The new additive migration creates only the notification table. Old order/payment history remains available from order details; notifications begin with new actions after migration, not a historical backfill.
+
+### Upgrade on XAMPP
+
+1. Back up the existing database. Merge Phase 7 and pull the latest code, retaining your existing local configuration.
+2. Select the existing database in phpMyAdmin and import **only** `database/migrations/006_notifications.sql`. It can be safely imported again; no existing records are removed.
+3. Open the customer and owner portals, submit a pickup, confirm the order and check the two notification inboxes; verify an actual payment only when received. Test read/unread and View order.
+4. Desktop localhost (including `http://localhost/LaundryPro/public/`) is a secure-context exception for PWA testing. For a phone accessing the computer over its LAN IP, ordinary HTTP is not sufficient for installation/service workers/browser alerts: deploy to HTTPS or configure a trusted HTTPS development host. A phone's own localhost points to the phone, not your XAMPP computer.
+5. On a supported browser, open the customer dashboard and choose Install app or Add to Home Screen. Disconnect the network and navigate to Orders to test the generic offline page. Reconnect to continue.
+6. Production still needs HTTPS, secure cookies, correct `base_path`, a public web root limited to `public/`, backup and deployment verification. SMS/WhatsApp/email and background Web Push are separate integrations and are not part of this release.
+
+For a fresh database, import schema, 002, 003, 004, 005, then 006 (optional starter catalogue after 002).
 
 ## Phase 6 — Reports and analytics
 

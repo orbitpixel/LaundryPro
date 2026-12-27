@@ -51,6 +51,11 @@ function customer_dashboard(array $user,array $addresses): void {
         <p class="mb-3">Choose clothes, quantities and a pickup time.</p>
         <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
     </section>
+    <section class="surface lp-pwa-install mt-3" data-install-card hidden>
+        <div><h2 class="h6 fw-bold mb-1">LaundryPro on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
+        <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
+    </section>
     <div class="customer-quick-links mt-3">
         <a class="surface customer-quick-link" href="<?=e(url('price-list'))?>"><span><?=layout_icon('prices')?></span><strong>View prices</strong></a>
         <a class="surface customer-quick-link" href="<?=e(url('orders'))?>"><span><?=layout_icon('orders')?></span><strong>My orders</strong></a>

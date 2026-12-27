@@ -114,3 +114,12 @@ foreach (['=1+1','+SUM(1)','-2','@HYPERLINK','  =1+1',"\tNormal","＝1+1"] as $u
 }
 check(report_csv_cell('Wash & Fold')==='Wash & Fold'&&report_csv_cell('123.45')==='123.45','Preserve normal CSV values');
 echo "Report calendar bounds, trend buckets, exact amounts and CSV security checks passed.\n";
+
+require dirname(__DIR__) . '/app/notifications.php';
+foreach (['new_booking','confirmed','collected','processing','ready','delivered','cancelled','upi_submitted','payment_paid','upi_rejected','payment_reset'] as $kind) {
+    check(count(notification_copy($kind))===3,'Known notification copy');
+}
+check(notification_copy('unknown')===null,'Unknown kind is rejected');
+foreach (['0','1','123456789',(string)PHP_INT_MAX] as $id) check(notification_id_valid($id),'Valid notification ID');
+foreach (['-1','1.5','1e3','01','9999999999999999999','',null,[]] as $id) check(!notification_id_valid($id),'Reject invalid notification ID');
+echo "Notification kinds and ID validation passed.\n";

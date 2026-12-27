@@ -145,6 +145,7 @@ function booking_create(int $userId,string $token,array $values,array $quote): i
         $orderId = (int)$pdo->lastInsertId();
         $stmt = $pdo->prepare('INSERT INTO laundry_order_items(order_id,price_id,category_name,item_name,service_name,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?,?,?)');
         foreach ($lines as $line) $stmt->execute([$orderId,...$line]);
+        notification_enqueue($pdo,$orderId,'booking:'.$orderId,'new_booking','owner');
         $pdo->commit();
         return $orderId;
     } catch (Throwable $ex) {

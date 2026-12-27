@@ -67,7 +67,7 @@ jobs:
             if curl --silent --fail http://127.0.0.1:8000/index.php >/dev/null; then break; fi
             sleep 1
           done
-          LP_TEST_APPLY_BILLING_MIGRATION=1 python3 tests/integration.py
+          LP_TEST_APPLY_BILLING_MIGRATION=1 LP_TEST_APPLY_NOTIFICATIONS_MIGRATION=1 python3 tests/integration.py
           node tests/ui-smoke.cjs
       - name: Upload UI screenshots
         if: always()

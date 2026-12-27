@@ -10,7 +10,7 @@ function layout_icon(string $name): string {
     $icons=['home'=>'grid-1x2','orders'=>'bag-check','categories'=>'collection','items'=>'tag','services'=>'water',
         'prices'=>'currency-rupee','address'=>'geo-alt','book'=>'plus-circle','account'=>'person-circle',
         'logout'=>'box-arrow-right','menu'=>'list','close'=>'x-lg','arrow'=>'arrow-up-right','calendar'=>'calendar3',
-        'payment'=>'credit-card','reports'=>'bar-chart-line','invoice'=>'receipt','business'=>'building','people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history'];
+        'payment'=>'credit-card','reports'=>'bar-chart-line','invoice'=>'receipt','business'=>'building','people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history','bell'=>'bell','install'=>'download'];
     return '<i class="bi bi-'.e($icons[$name]??'circle').'" aria-hidden="true"></i>';
 }
 function layout_brand(): void {
@@ -32,6 +32,7 @@ function owner_sidebar(array $user,string $route): void {
                 <p class="owner-nav-label">Operations</p>
                 <?php owner_nav_link('Dashboard','home','admin',[],$route==='admin'); ?>
                 <?php owner_nav_link('Reports & analytics','reports','reports',[],$route==='reports'); ?>
+                <?php owner_nav_link('Notifications','bell','notifications',[],$route==='notifications'); ?>
                 <?php owner_nav_link('Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
                 <?php owner_nav_link('Payment settings','payment','payment-settings',[],$route==='payment-settings'); ?>
                 <?php owner_nav_link('Invoices & receipts','invoice','billing-documents',[],in_array($route,['billing-documents','billing-document'],true)); ?>
@@ -81,6 +82,14 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="stylesheet" href="<?=e(asset('app.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('operations.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('billing.css'))?>">
+<link rel="stylesheet" href="<?=e(asset('notifications.css'))?>">
+<?php if (!$owner&&!$ownerLogin): ?>
+<link rel="manifest" href="<?=e($GLOBALS['config']['base_path'])?>/manifest.webmanifest">
+<meta name="theme-color" content="#10483f">
+<link rel="apple-touch-icon" href="<?=e(asset('icons/app-192.png'))?>">
+<script defer src="<?=e(asset('pwa.js'))?>"></script>
+<?php endif; ?>
+<?php if ($user): ?><script defer src="<?=e(asset('notifications.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><link rel="stylesheet" href="<?=e(asset('reports.css'))?>"><?php endif; ?>
 <?php if ($owner || $ownerLogin): ?>
 <link rel="stylesheet" href="<?=e(asset('admin.css'))?>">
@@ -91,7 +100,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <?php if ($owner): ?><script defer src="<?=e(asset('admin.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><script defer src="<?=e(asset('reports.js'))?>"></script><?php endif; ?>
 </head>
-<body class="<?=e($layout)?>">
+<body class="<?=e($layout)?>"<?php if (!$owner&&!$ownerLogin): ?> data-pwa-worker="<?=e($GLOBALS['config']['base_path'])?>/sw.js"<?php endif; ?>>
 <a class="visually-hidden-focusable skip" href="#main">Skip to content</a>
 <?php if ($owner): ?>
 <div class="owner-shell">
@@ -100,12 +109,12 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
         <header class="owner-topbar"><div class="owner-topbar-left">
             <button class="owner-menu-toggle" type="button" data-owner-toggle aria-label="Open navigation" aria-controls="owner-sidebar" aria-expanded="false" hidden><?=layout_icon('menu')?></button>
             <span class="owner-topbar-title">Owner workspace</span>
-        </div><div class="owner-topbar-right"><span class="owner-topbar-date"><?=layout_icon('calendar')?> <?=e(date('D, j M Y'))?></span><?php layout_logout('btn owner-signout btn-sm'); ?></div></header>
+        </div><div class="owner-topbar-right"><span class="owner-topbar-date"><?=layout_icon('calendar')?> <?=e(date('D, j M Y'))?></span><?php notification_bell($user); layout_logout('btn owner-signout btn-sm'); ?></div></header>
 <?php else: ?>
 <div class="<?=$ownerLogin?'owner-auth-shell':'customer-shell'.($customer?' has-customer-nav':'')?>">
     <header class="site-header"><div class="container app-width d-flex align-items-center justify-content-between gap-2 py-3">
         <?php layout_brand(); ?>
-        <?php if ($customer): layout_logout('btn btn-outline-secondary btn-sm customer-signout');
+        <?php if ($customer): ?><div class="lp-customer-header-actions"><?php notification_bell($user); layout_logout('btn btn-outline-secondary btn-sm customer-signout'); ?></div><?php
         elseif ($guest): ?><a class="nav-owner" href="<?=e(url('owner-login'))?>">Owner portal</a>
         <?php else: ?><a class="nav-owner" href="<?=e(url('login'))?>">Customer portal</a><?php endif; ?>
     </div></header>

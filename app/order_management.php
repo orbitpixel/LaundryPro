@@ -95,6 +95,7 @@ function order_events(int $orderId): array {
 function order_event(PDO $pdo,int $orderId,int $actor,string $event,?string $from,string $to,?string $method=null,?string $utr=null,?string $note=null): void {
     $stmt=$pdo->prepare('INSERT INTO laundry_order_events(order_id,actor_user_id,event_type,old_state,new_state,method,utr,note) VALUES(?,?,?,?,?,?,?,?)');
     $stmt->execute([$orderId,$actor,$event,$from,$to,$method,$utr,$note]);
+    notification_event($pdo,$orderId,(int)$pdo->lastInsertId(),$event,$to);
 }
 function order_timestamp(string $value): string {
     return (new DateTimeImmutable($value,new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('j M Y, g:i A');

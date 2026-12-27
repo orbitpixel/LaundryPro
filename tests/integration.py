@@ -348,7 +348,7 @@ def test_db_sql(sql=None, migration=False):
     env["MYSQL_PWD"]=env["LP_DB_PASSWORD"]
     args=["mysql","-h",env["LP_DB_HOST"],"-P",env.get("LP_DB_PORT","3306"),"-u",env["LP_DB_USER"],"--batch","--skip-column-names",env["LP_DB_NAME"]]
     if migration:
-        script=Path(__file__).resolve().parent.parent/"database/migrations/005_billing.sql"
+        script=Path(__file__).resolve().parent.parent/"database/migrations"/("005_billing.sql" if migration is True else migration)
         subprocess.run(args,input=script.read_bytes(),env=env,check=True)
     else:
         return subprocess.check_output(args+["-e",sql],env=env,text=True).strip()
@@ -590,3 +590,90 @@ if upgrade:
     assert csv_report(owner,"orders","2024-06-17","2024-06-17")==[]
     assert before==test_db_sql(tracked),"Report access must not change business records"
 print("Phase 6: owner-only reports and CSVs, validated date ranges, IST boundaries, independent collections, cancellation exclusion, exact totals, empty periods and read-only behavior passed.")
+
+
+# Phase 7: enable notifications after earlier data has been exercised.
+import json
+def summary(browser):
+    return json.loads(request(browser,"notifications-summary"))
+def inbox(browser, unread=False):
+    return request(browser,"notifications"+("&filter=unread" if unread else ""))
+def notice_ids(page):
+    return [int(v) for v in re.findall(r'data-notice-id="(\d+)"',page)]
+def mark_all(browser, latest=None):
+    data=summary(browser)
+    return request(browser,"notifications-read-all",dict(csrf=csrf(inbox(browser)),latest=data["latest"] if latest is None else latest))
+def open_notice(browser, nid, expected=200):
+    return request(browser,"notifications-open",dict(csrf=csrf(inbox(browser)),id=nid),expected)
+
+if os.environ.get("LP_TEST_APPLY_NOTIFICATIONS_MIGRATION")=="1":
+    assert summary(owner)["available"] is False
+    assert "Notifications are not enabled yet" in inbox(owner)
+    assert "Notifications are not enabled yet" in inbox(customer)
+    prior=test_db_sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_order_events)")
+    test_db_sql(migration="006_notifications.sql")
+    test_db_sql(migration="006_notifications.sql")
+    assert prior==test_db_sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_order_events)")
+    assert summary(owner)["available"] is True and summary(owner)["unread"]==0
+    assert summary(customer)["unread"]==0 and summary(other)["unread"]==0
+    request(guest,"notifications-summary",expected=403)
+    request(guest,"notifications",expected=403)
+    request(owner,"notifications-open",expected=405)
+    request(owner,"notifications-read-all",expected=405)
+    request(owner,"notifications-summary",dict(csrf=csrf(inbox(owner))),expected=405)
+    request(owner,"notifications-read-all",dict(latest="99"),expected=403)
+    request(owner,"notifications-read-all",dict(csrf=csrf(inbox(owner)),latest="-1"),expected=400)
+
+    # Booking replay cannot create another owner notification.
+    new_address=save(customer,label="Notification Home",address_line="12 Test Avenue")
+    customer_address_id=re.search(r'address-edit(?:&amp;|&)id=(\d+)',new_address).group(1)
+    f=request(customer,"book-pickup")
+    data=booking_data(f,address_id=customer_address_id)
+    created=request(customer,"book-pickup",data)
+    notification_order=int(re.search(r"LP-(\d+)",created).group(1))
+    request(customer,"book-pickup",data)
+    assert summary(owner)["unread"]==1 and summary(customer)["unread"]==0
+    owner_inbox=inbox(owner)
+    assert "New pickup request" in owner_inbox
+    owner_notice=notice_ids(owner_inbox)[0]
+    open_notice(customer,owner_notice,404)
+    open_notice(other,owner_notice,404)
+    assert summary(owner)["unread"]==1
+    assert f"LP-{notification_order:06d}" in open_notice(owner,owner_notice)
+    assert summary(owner)["unread"]==0
+    open_notice(owner,owner_notice)
+    assert summary(owner)["unread"]==0
+
+    assert "Payment method selected" in action(customer,notification_order,"select",method="upi")
+    assert "Order status updated" in status(owner,notification_order,"placed","confirmed")
+    assert "Order status updated" not in status(owner,notification_order,"placed","confirmed")
+    assert summary(customer)["unread"]==1 and summary(other)["unread"]==0
+    assert "Pickup confirmed" in inbox(customer)
+    marker=summary(customer)["latest"]
+    assert "Reference submitted" in action(customer,notification_order,"submit",utr="444555666777")
+    assert summary(owner)["unread"]==1
+    assert "UPI payment awaiting verification" in inbox(owner)
+    assert "444555666777" not in inbox(owner)
+    assert "Reference rejected" in action(owner,notification_order,"reject",method="upi",utr="444555666777",reason="Bank credit not found")
+    assert summary(customer)["unread"]==2
+    assert "UPI payment needs attention" in inbox(customer)
+    assert "Bank credit not found" not in inbox(customer)
+    mark_all(customer,marker)
+    assert summary(customer)["unread"]==1
+    assert "UPI payment needs attention" in inbox(customer,True)
+    assert "Pickup confirmed" not in inbox(customer,True)
+    assert "Reference submitted" in action(customer,notification_order,"submit",utr="444555666778")
+    assert "Payment verified" in action(owner,notification_order,"verify",method="upi",utr="444555666778",confirm="1")
+    assert "Payment verified" in inbox(customer)
+    for old,new in [("confirmed","collected"),("collected","processing"),("processing","ready"),("ready","delivered")]:
+        assert "Order status updated" in status(owner,notification_order,old,new)
+    assert summary(customer)["unread"]==6 and summary(other)["unread"]==0
+    for phrase in ["Laundry collected","Laundry in progress","Ready for delivery","Laundry delivered"]:
+        assert phrase in inbox(customer)
+    mark_all(customer)
+    assert summary(customer)["unread"]==0
+    assert "You are all caught up" in inbox(customer,True)
+    assert summary(owner)["unread"]==2
+    assert summary(other)["unread"]==0
+    assert summary(customer)["session"]!=summary(other)["session"]
+    print("Phase 7: additive upgrade, booking replay, notification delivery, ownership, CSRF/method checks, scoped read state, privacy and lifecycle passed.")
