@@ -10,7 +10,7 @@ function layout_icon(string $name): string {
     $icons=['home'=>'grid-1x2','orders'=>'bag-check','categories'=>'collection','items'=>'tag','services'=>'water',
         'prices'=>'currency-rupee','address'=>'geo-alt','book'=>'plus-circle','account'=>'person-circle',
         'logout'=>'box-arrow-right','menu'=>'list','close'=>'x-lg','arrow'=>'arrow-up-right','calendar'=>'calendar3',
-        'payment'=>'credit-card','people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history'];
+        'payment'=>'credit-card','invoice'=>'receipt','business'=>'building','people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history'];
     return '<i class="bi bi-'.e($icons[$name]??'circle').'" aria-hidden="true"></i>';
 }
 function layout_brand(): void {
@@ -33,6 +33,8 @@ function owner_sidebar(array $user,string $route): void {
                 <?php owner_nav_link('Dashboard','home','admin',[],$route==='admin'); ?>
                 <?php owner_nav_link('Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
                 <?php owner_nav_link('Payment settings','payment','payment-settings',[],$route==='payment-settings'); ?>
+                <?php owner_nav_link('Invoices & receipts','invoice','billing-documents',[],in_array($route,['billing-documents','billing-document'],true)); ?>
+                <?php owner_nav_link('Business details','business','billing-settings',[],$route==='billing-settings'); ?>
             </nav>
             <nav aria-label="Catalogue management">
                 <p class="owner-nav-label">Catalogue</p>
@@ -47,7 +49,7 @@ function customer_navigation(string $route): void {
         ['Home','home','dashboard',['dashboard']],
         ['Prices','prices','price-list',['price-list']],
         ['Book','book','book-pickup',['book-pickup']],
-        ['Orders','orders','orders',['orders','order-detail']],
+        ['Orders','orders','orders',['orders','order-detail','billing-document']],
         ['Addresses','address','addresses',['addresses','address-edit']],
     ];
     ?><nav class="customer-nav" aria-label="Customer navigation">
@@ -77,11 +79,13 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
 <link rel="stylesheet" href="<?=e(asset('app.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('operations.css'))?>">
+<link rel="stylesheet" href="<?=e(asset('billing.css'))?>">
 <?php if ($owner || $ownerLogin): ?>
 <link rel="stylesheet" href="<?=e(asset('admin.css'))?>">
 <?php else: ?><link rel="stylesheet" href="<?=e(asset('customer.css'))?>"><?php endif; ?>
 <script defer src="<?=e(asset('app.js'))?>"></script>
 <script defer src="<?=e(asset('booking.js'))?>"></script>
+<?php if ($route==='billing-document'): ?><script defer src="<?=e(asset('billing.js'))?>"></script><?php endif; ?>
 <?php if ($owner): ?><script defer src="<?=e(asset('admin.js'))?>"></script><?php endif; ?>
 </head>
 <body class="<?=e($layout)?>">
