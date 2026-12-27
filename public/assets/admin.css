@@ -3,7 +3,7 @@
     --ink:#11241b;--green:#143e2d;--deep:#09251b;--paper:#f1f4f2;--line:#e0e7e1;
     --owner-lime:#b5ef3b;--owner-forest:#102c20;--owner-sidebar:#0b2118;
     --owner-muted:#66776e;--owner-sidebar-width:248px;--bs-primary:#153e2e;
-    --bs-primary-rgb:21,62,46;--bs-body-font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --bs-primary-rgb:21,62,46;
     background:var(--paper);color:var(--ink);font-family:var(--bs-body-font-family);font-size:14px;line-height:1.55;
 }
 .owner-app a,.owner-auth a{color:var(--green)}

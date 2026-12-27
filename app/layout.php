@@ -73,9 +73,9 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <title><?=e($title)?> · LaundryPro</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" crossorigin="anonymous">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
 <link rel="stylesheet" href="<?=e(asset('app.css'))?>">
 <?php if ($owner || $ownerLogin): ?>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
 <link rel="stylesheet" href="<?=e(asset('admin.css'))?>">
 <?php else: ?><link rel="stylesheet" href="<?=e(asset('customer.css'))?>"><?php endif; ?>
 <script defer src="<?=e(asset('app.js'))?>"></script>

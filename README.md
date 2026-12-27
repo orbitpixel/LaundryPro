@@ -23,7 +23,7 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 
 - Owner portal uses a separate forest-green/lime theme, Plus Jakarta Sans typography, a responsive sidebar, a real-data dashboard and catalogue/order tables. The design is original to LaundryPro and draws on the supplied visual reference, not its template code or sample revenue.
 - Customer portal retains its teal palette and uses a single-column, 480px maximum mobile shell on every viewport, with persistent navigation for Home, Prices, Book, Orders and Addresses. Customers can still use all existing forms and workflows on desktop.
-- Bootstrap Icons 1.13.1 is loaded from jsDelivr for navigation; the owner's Plus Jakarta Sans font comes from Google Fonts, with system-font fallback. Both require network access in the user's browser; the customer does not load the admin font or stylesheet.
+- Bootstrap Icons 1.13.1 is loaded from jsDelivr for navigation; both portals share Plus Jakarta Sans from Google Fonts, with system-font fallback. Fonts and icons require network access in the user's browser; the customer does not load the admin stylesheet.
 - No database migration or config change is required for this UI-only upgrade.
 
 ## Phase 3 scope
