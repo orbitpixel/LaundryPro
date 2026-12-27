@@ -862,3 +862,54 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     assert original_history==paper(document(owner,notification_order,"invoice"))
     assert original_snapshot==test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={notification_order}")
     print("Customer administration: migration, profile, role isolation, edit validation, scoped addresses, session/device revocation, deletion, reversible archival and immutable billing passed.")
+
+# Invoice prefix settings on an upgraded database.
+def save_prefix(prefix, browser=owner, expected=200):
+    return request(browser,"invoice-prefix-settings",dict(csrf=csrf(request(browser,"admin" if browser is owner else "dashboard")),invoice_prefix=prefix),expected)
+
+if os.environ.get("LP_TEST_APPLY_PREFIX_MIGRATION")=="1":
+    assert "008_invoice_prefix.sql" in request(owner,"billing-settings")
+    preexisting_invoice=paper(document(owner,order_id,"invoice"))
+    preexisting_receipt=paper(document(owner,order_id,"receipt"))
+    original_count=test_db_sql("SELECT COUNT(*) FROM laundry_invoices")
+    test_db_sql(migration="008_invoice_prefix.sql")
+    test_db_sql(migration="008_invoice_prefix.sql")
+    assert original_count==test_db_sql("SELECT COUNT(*) FROM laundry_invoices")
+    assert 'name="invoice_prefix"' in request(owner,"billing-settings")
+    assert "INV-LP-000001" in request(owner,"billing-settings")
+    request(owner,"invoice-prefix-settings",expected=405)
+    request(owner,"invoice-prefix-settings",dict(invoice_prefix="NO"),expected=403)
+    save_prefix("FORBIDDEN",customer,403)
+    for invalid in ["","-RL","RL--","RL 2026","RL/2026","<script>", "X"*25]:
+        assert "Enter an invoice prefix" in save_prefix(invalid)
+        assert "INV-LP-000001" in request(owner,"billing-settings")
+    # Create before the change: its invoice takes the prefix at actual issuance.
+    custom_order=make_order(other,other_address_id)
+    assert "Invoice prefix saved" in save_prefix("raj-2026-")
+    assert "RAJ-2026-000001" in request(owner,"billing-settings")
+    assert "Payment method selected" in action(other,custom_order,"select",method="cash")
+    assert "Order status updated" in status(owner,custom_order,"placed","confirmed")
+    custom_number=f"RAJ-2026-{custom_order:06d}"
+    custom_invoice=paper(document(owner,custom_order,"invoice"))
+    assert custom_number in custom_invoice and f"LP-{custom_order:06d}" in custom_invoice
+    assert custom_invoice==paper(document(other,custom_order,"invoice"))
+    document(other,custom_order,"receipt",404)
+    assert "Invoice prefix saved" in save_prefix("RL")
+    assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+    assert "RL-000001" in request(owner,"billing-settings")
+    assert custom_invoice==paper(document(owner,custom_order,"invoice"))
+    assert "Payment verified" in action(owner,custom_order,"verify",method="cash",confirm="1")
+    custom_receipt=paper(document(owner,custom_order,"receipt"))
+    assert f"RCP-LP-{custom_order:06d}" in custom_receipt and custom_number in custom_receipt
+    assert "Available documents are already issued" in issue(owner,custom_order)
+    assert custom_invoice==paper(document(owner,custom_order,"invoice"))
+    assert custom_receipt==paper(document(other,custom_order,"receipt"))
+    fresh=make_order(other,other_address_id)
+    assert "Order status updated" in status(owner,fresh,"placed","confirmed")
+    assert f"RL-{fresh:06d}" in paper(document(other,fresh,"invoice"))
+    assert preexisting_invoice==paper(document(owner,order_id,"invoice"))
+    assert preexisting_receipt==paper(document(owner,order_id,"receipt"))
+    test_db_sql(migration="008_invoice_prefix.sql")
+    assert "RL-000001" in request(owner,"billing-settings")
+    assert "Invoice prefix saved" in save_prefix("INV-LP")
+    print("Invoice prefix: migration, defaults, validation, owner-only access, changed numbering, immutable historical invoices, receipt linkage and idempotent save passed.")

@@ -36,6 +36,13 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
 
+## Custom invoice prefix
+
+- Owner → **Business details → Invoice numbering**: set a prefix and save. The preview shows the new format, e.g. `RL-000001` or `RL-2026-000001`. The default remains `INV-LP`.
+- Prefixes accept up to 24 letters, digits and single separating hyphens. Lowercase is normalized to uppercase, and one optional trailing hyphen is handled automatically. A valid prefix must not be empty.
+- A new invoice uses the prefix saved at the time it is **issued** (including issuance for older orders). Its numeric suffix still comes from the order ID; the sequence is never reset, and existing invoices and receipts retain their saved references. Order numbers `LP-...` and receipt numbers `RCP-LP-...` are unchanged. These are service invoices, not GST tax invoices.
+- Import **only** `database/migrations/008_invoice_prefix.sql` into an existing upgraded database. It creates a new settings table, does not touch existing billing records, and is safe to re-run. Until imported, default numbering continues.
+
 ## Owner profile and customer administration
 
 - **My profile** lets the existing owner change their display name; their sign-in number and single-owner role are unchanged. The **Business details** page continues to manage the trading name and shop/billing address.
@@ -97,7 +104,7 @@ For a fresh database, import schema, 002, 003, 004, 005, then 006 (optional star
 - Owner → **Business details**: save your actual business name, address and contact phone, plus optional email. No business details are seeded.
 - A numbered service invoice is automatically issued when the owner confirms (or subsequently advances) an eligible order after business details are configured. The document records the original order item/service prices, quantities, customer and pickup details, issue date, exact order total and business contact details.
 - A separate numbered receipt is issued only when the owner verifies full cash or UPI payment. It records amount, method, invoice and order references, verification and issue dates and the UPI reference when applicable. No receipt is created for an unverified payment or a zero-charge order.
-- Documents retain their original snapshots. The numbering convention is `INV-LP-000001` / `RCP-LP-000001` using the stable order reference, with a unique record per type and order. Repeated issuance does not create duplicates. If a confirmed unpaid order is cancelled, its issued invoice is marked **VOID** with a timestamp and reason and retained; it cannot be paid or reissued.
+- Documents retain their original snapshots. The default numbering convention is `INV-LP-000001` / `RCP-LP-000001` using the stable order reference, with a unique record per type and order. Repeated issuance does not create duplicates. If a confirmed unpaid order is cancelled, its issued invoice is marked **VOID** with a timestamp and reason and retained; it cannot be paid or reissued.
 - Owner → **Invoices & receipts** lists orders with document links and filters for issued invoices, receipts, voided invoices and orders needing issuance. Both owner and owning customer can open documents from the order details; another customer cannot read them even by guessing a URL.
 - For eligible Phase 4 orders, open the order as the owner and click **Issue available documents** after saving business details. Documents use their actual issue date; older verified payments retain their original payment verification time.
 - The document page has **Print / save as PDF**, using an A4 print layout and the browser print dialog (choose Save as PDF). No PHP PDF library, Composer or third-party document service is needed; direct server-side PDF download is not included. Browser printing suppresses the sidebar, mobile navigation and action toolbar.

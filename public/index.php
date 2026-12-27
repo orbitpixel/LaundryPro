@@ -236,6 +236,19 @@ try {
             }
             billing_settings_view($user,$values,$errors);
         }
+    } elseif ($route === 'invoice-prefix-settings') {
+        $user=require_role('owner');
+        if ($_SERVER['REQUEST_METHOD']!=='POST') { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
+        if (!billing_ready()||!billing_invoice_prefix_ready()) { flash('Import database/migrations/008_invoice_prefix.sql to set an invoice prefix.','warning'); redirect('billing-settings'); }
+        $raw=field('invoice_prefix');
+        $prefix=billing_prefix_normalize($raw);
+        if ($prefix===null) {
+            flash('Enter an invoice prefix of up to 24 letters, digits and hyphens, with no spaces.','warning');
+            redirect('billing-settings');
+        }
+        billing_save_invoice_prefix((int)$user['id'],$prefix);
+        flash('Invoice prefix saved.');
+        redirect('billing-settings');
     } elseif ($route === 'billing-documents') {
         $user=require_role('owner');
         if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }

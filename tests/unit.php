@@ -66,6 +66,16 @@ echo "Order transition, money, UPI reference and local QR checks passed.\n";
 require dirname(__DIR__) . '/app/billing.php';
 check(billing_number('invoice',42)==='INV-LP-000042','Stable invoice number');
 check(billing_number('receipt',42)==='RCP-LP-000042','Stable receipt number');
+check(billing_prefix_normalize('  rl-2026-  ')==='RL-2026','Normalize case and optional trailing separator');
+check(billing_number('invoice',42,'RL')==='RL-000042','Configured invoice prefix');
+check(billing_number('invoice',1234567,'RL-2026')==='RL-2026-1234567','Keep order ID beyond six digits');
+check(billing_number('receipt',42,'RL')==='RCP-LP-000042','Custom invoice prefix does not change receipts');
+check(strlen(billing_number('invoice',PHP_INT_MAX,str_repeat('A',24)))<=48,'Maximum generated number fits existing database column');
+foreach (['','-RL','RL--','RL--2026','RL 2026','RL/2026','<script>',str_repeat('A',25)] as $badPrefix) {
+    check(billing_prefix_normalize($badPrefix)===null,'Reject invalid invoice prefix');
+}
+try { billing_number('invoice',1,'rl');throw new RuntimeException('Expected canonical prefix validation'); } catch (InvalidArgumentException $ex) {}
+
 check(!billing_invoice_eligible('placed')&&!billing_invoice_eligible('cancelled')&&billing_invoice_eligible('confirmed')&&billing_invoice_eligible('delivered'),'Only confirmed/non-cancelled orders have invoices');
 [$bill,$billErrors]=billing_settings_validate(['business_name'=>'  Test Laundry  ','business_address'=>"10 Street\r\nPune",'business_phone'=>'+91 98765 43212','business_email'=>'test@example.com']);
 check(!$billErrors&&$bill['business_name']==='Test Laundry'&&$bill['business_address']==="10 Street\nPune",'Business contact validation and newline normalization');
