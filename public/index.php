@@ -14,6 +14,8 @@ require dirname(__DIR__) . '/app/billing.php';
 require dirname(__DIR__) . '/app/billing_views.php';
 require dirname(__DIR__) . '/app/reports.php';
 require dirname(__DIR__) . '/app/report_views.php';
+require dirname(__DIR__) . '/app/notifications.php';
+require dirname(__DIR__) . '/app/notification_views.php';
 
 try {
     start_web_session();
@@ -298,6 +300,34 @@ try {
             }
             reports_view($user,$range,report_data($range));
         }
+    } elseif (in_array($route,['notifications','notifications-summary','notifications-open','notifications-read-all'],true)) {
+        if (!$user) { http_response_code(403); exit('Sign in required.'); }
+        $method=$_SERVER['REQUEST_METHOD'];
+        $write=in_array($route,['notifications-open','notifications-read-all'],true);
+        if ($method!==($write?'POST':'GET')) { http_response_code(405); header('Allow: '.($write?'POST':'GET')); exit('Method not allowed.'); }
+        $recipient=(int)$user['id'];
+        if ($route==='notifications-summary') {
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode(notification_summary($recipient)+['session'=>hash('sha256',csrf_token())],JSON_THROW_ON_ERROR); exit;
+        }
+        $summary=notification_summary($recipient);
+        if ($write) {
+            if (!$summary['available']) { http_response_code(409); exit('Notifications are not enabled.'); }
+            if ($route==='notifications-open') {
+                $id=field('id');
+                if (!notification_id_valid($id)||$id==='0'||!($order=notification_open($user,(int)$id))) { http_response_code(404); exit('Notification not found.'); }
+                redirect('order-detail',['id'=>$order]);
+            }
+            $latest=field('latest');
+            if (!notification_id_valid($latest)) { http_response_code(400); exit('Invalid notification marker.'); }
+            notification_mark_all($recipient,$latest);
+            redirect('notifications');
+        }
+        $unread=($_GET['filter']??'')==='unread';
+        $raw=$_GET['page']??'1';
+        $page=is_string($raw)?(catalog_id($raw)??1):1;
+        [$rows,$page,$pages]=$summary['available']?notification_list($recipient,$unread,$page):[[],1,1];
+        notifications_view($user,$rows,$page,$pages,$unread,$summary);
     } elseif ($route === 'admin') {
         $user = require_role('owner');
         $customers = (int)db()->query("SELECT COUNT(*) FROM users WHERE role='customer'")->fetchColumn();
