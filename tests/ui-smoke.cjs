@@ -73,6 +73,16 @@ async function checkOverflow(page,label) {
         assert.ok(Math.abs((await shell.boundingBox()).width-390)<=1,'Customer uses available phone width');
         await checkOverflow(customer,'Customer mobile');
         await customer.screenshot({path:path.join(out,'customer-mobile.png'),fullPage:true});
+        const bookingHero=customer.locator('.customer-book-card');
+        const pickupButton=bookingHero.getByRole('link',{name:'Book pickup',exact:true});
+        assert.match(await bookingHero.evaluate(node=>getComputedStyle(node).backgroundImage),/linear-gradient/,'Booking hero has a gradient');
+        assert.match(await pickupButton.getAttribute('href'),/r=book-pickup$/);
+        assert.ok((await pickupButton.boundingBox()).height>=44,'Booking CTA meets minimum touch target');
+        await bookingHero.screenshot({path:path.join(out,'customer-booking-hero.png')});
+        await customer.setViewportSize({width:320,height:700});
+        await checkOverflow(customer,'Booking hero at 320px');
+        assert.ok((await pickupButton.boundingBox()).height>=44);
+        await customer.setViewportSize({width:390,height:844});
         await customer.goto(base+'address-edit',{waitUntil:'domcontentloaded'});
         await customer.locator('#label').fill('10 Preview');
         await customer.locator('#address_line').fill('10 Preview Street');
@@ -81,7 +91,8 @@ async function checkOverflow(page,label) {
         await customer.locator('#state').fill('Maharashtra');
         await customer.locator('#postal_code').fill('411001');
         await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='addresses'),customer.getByRole('button',{name:'Save address'}).click()]);
-        await customer.goto(base+'book-pickup',{waitUntil:'domcontentloaded'});
+        await customer.goto(base+'dashboard',{waitUntil:'domcontentloaded'});
+        await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='book-pickup'),pickupButton.click()]);
         await customer.locator('[data-booking-row]').first().waitFor();
         await customer.locator('[data-step="1"]').first().click();
         assert.equal(await customer.locator('[data-booking-count]').textContent(),'1');
