@@ -1,4 +1,4 @@
-# LaundryPro — Phase 1
+# LaundryPro — Phase 2
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -12,13 +12,33 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Prepared database statements, password hashing, CSRF protection, escaped HTML, session regeneration, basic database-backed login throttling, and security headers.
 - MySQL schema and automated PHP syntax, unit and HTTP integration checks in GitHub Actions.
 
-Booking, categories, laundry item rates, quantities, automatic totals, pickup scheduling, cash/UPI QR payments, payment verification, invoices, notifications and PWA installation are **not implemented in Phase 1**. The owner dashboard indicates the deliberately unfinished features instead of showing fictitious data.
+## Phase 2 scope
+
+- Owner-managed categories, garments, service types and per-item INR prices (DECIMAL, not floating point).
+- Add, edit and activate/deactivate entries. Availability cascades through category/item/service to prices; records are retained for future order history.
+- Customers can view the current active price list. No rates are visible before the owner configures them.
+- New installations import Phase 1 schema and then the Phase 2 migration. Existing installations import ONLY the Phase 2 migration. The optional starter catalogue installs category, garment and service names, never prices.
+
+Booking, quantities, order totals, pickup scheduling, payments and invoices are deferred to the next phases.
+
+## Upgrade an existing Phase 1 installation (XAMPP)
+
+1. Back up your existing database.
+2. Update your code from the merged Phase 2 branch; do not overwrite config.local.php.
+3. In phpMyAdmin, select your existing `laundrypro` database and import `database/migrations/002_catalog.sql`. It creates four new tables without changing existing records. Do **not** import the Phase 1 schema again.
+4. Optional: import `database/starter_catalog.sql` once to add common categories, clothes and services. Skip this if you prefer to add them yourself. This file is intended for an initial starter catalogue, not for resetting existing catalogue data.
+5. Sign in as the existing owner, select Catalogue → Pricing, and configure each item/service rate. A price becomes customer-visible when the price, its item, category and service are active. No new admin account is required.
+6. On the customer portal, open Price list.
+
+For a fresh setup, first import `database/schema.sql` into the empty database, then repeat steps 3–4. For a local XAMPP installation under `htdocs/LaundryPro`, set `base_path` to `/LaundryPro/public` and `secure_cookies` to false in config.local.php; open http://localhost/LaundryPro/public/. In production, use a virtual host with document root pointing directly to public/.
+
+The migration is additive and uses CREATE TABLE IF NOT EXISTS, but MySQL DDL auto-commits. Keep a backup and inspect errors before retrying. The optional starter file can recreate renamed starter names if imported again; use it only on initial setup.
 
 ## Local setup (Windows XAMPP or PHP CLI)
 
 1. Install PHP 8.2+ with PDO MySQL enabled, and MySQL 8.0+. Some XAMPP releases bundle MariaDB rather than MySQL; for this project's tested-target schema use a separate MySQL 8 server if necessary.
 2. Extract this project into a folder such as `C:\projects\LaundryPro`. Keep everything outside the Apache public document root except `public/`.
-3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once. Do not import over an existing populated schema.
+3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once, then import `database/migrations/002_catalog.sql`. Optionally import `database/starter_catalog.sql`. Do not import the Phase 1 schema over an existing populated schema.
 4. Create a dedicated MySQL account with privileges SELECT, INSERT, UPDATE, DELETE on laundrypro.*. Import the schema separately using a database administrator. Never use a database root account for the deployed application.
 5. Copy `config.example.php` to `config.local.php`. Set the host, port, database name, username and password. Set `secure_cookies` to false **only for local HTTP testing**, and leave `base_path` empty when served at a domain root. Alternatively, use environment variables LP_DB_HOST, LP_DB_PORT, LP_DB_NAME, LP_DB_USER, LP_DB_PASSWORD, LP_BASE_PATH, LP_SECURE_COOKIES, LP_TIMEZONE. Do not commit config.local.php or .env.
 6. From the project folder, create the owner using the CLI; supply the chosen password via standard input, not a command-line argument:
@@ -62,7 +82,6 @@ Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an em
 
 ## Next phases
 
-1. Owner-managed categories, garments, service types and price lists. Prices stored as DECIMAL, quantities as integers.
-2. Customer cart/pickup requests. Compute all totals server-side; save price and pickup address snapshots in each order so historical orders survive changes.
-3. Order status transitions, cash payment and UPI QR (owner-defined UPI ID, QR display, optional customer UTR reference and owner verification; never treat QR display as confirmed payment).
-4. Reporting, invoices, privacy/recovery controls and PWA.
+1. Customer cart/pickup requests. Compute all totals server-side; save price and pickup address snapshots in each order so historical orders survive changes.
+2. Order status transitions, cash payment and UPI QR (owner-defined UPI ID, QR display, optional customer UTR reference and owner verification; never treat QR display as confirmed payment).
+3. Reporting, invoices, privacy/recovery controls and PWA.

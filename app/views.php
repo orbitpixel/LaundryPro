@@ -23,7 +23,7 @@ function page_header(string $title, ?array $user = null, bool $guest = false): v
 <?php if ($user): ?>
 <nav class="d-flex align-items-center gap-3 flex-wrap" aria-label="Main navigation">
 <a href="<?=e(url($user['role'] === 'owner' ? 'admin' : 'dashboard'))?>">Overview</a>
-<?php if ($user['role'] === 'customer'): ?><a href="<?=e(url('addresses'))?>">Addresses</a><?php endif; ?>
+<?php if ($user['role'] === 'customer'): ?><a href="<?=e(url('addresses'))?>">Addresses</a><a href="<?=e(url('price-list'))?>">Price list</a><?php else: ?><a href="<?=e(url('catalog'))?>">Catalogue</a><?php endif; ?>
 <form action="<?=e(url('logout'))?>" method="post" class="m-0"><?=csrf_input()?><button class="btn btn-outline-secondary btn-sm" type="submit">Sign out</button></form>
 </nav>
 <?php elseif ($guest): ?>
@@ -87,7 +87,7 @@ function customer_dashboard(array $user,array $addresses): void {
 <div class="col-md-7"><section class="surface dashboard-card h-100"><p class="section-tag">Pickup address</p><h2 class="h4 fw-bold"><?=count($addresses)?> saved <?=count($addresses)===1?'address':'addresses'?></h2><p class="text-secondary">Keep your home or work address ready for collection.</p><a class="btn btn-primary" href="<?=e(url('addresses'))?>">Manage addresses</a></section></div>
 <div class="col-md-5"><section class="surface dashboard-card h-100"><p class="section-tag">Profile</p><h2 class="h4 fw-bold"><?=e($user['name'])?></h2><p class="text-secondary mb-0"><?=e($user['phone'])?></p></section></div>
 </div>
-<section class="surface mt-3"><h2 class="h5 fw-bold">Laundry booking</h2><p class="mb-0 text-secondary">Pickup booking, item selection and payment will be available in an upcoming phase.</p></section>
+<section class="surface mt-3"><h2 class="h5 fw-bold">Laundry price list</h2><p class="text-secondary">See current prices for available laundry services. Pickup booking will be available in Phase 3.</p><a class="btn btn-primary" href="<?=e(url('price-list'))?>">View prices</a></section>
 </main><?php page_footer();
 }
 function addresses_view(array $user,array $addresses): void {
@@ -123,6 +123,11 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
 <div class="col-sm-6"><section class="surface"><p class="text-secondary mb-1">Registered customers</p><h2 class="metric"><?=number_format($customers)?></h2></section></div>
 <div class="col-sm-6"><section class="surface"><p class="text-secondary mb-1">Saved pickup addresses</p><h2 class="metric"><?=number_format($addresses)?></h2></section></div>
 </div>
-<section class="surface mt-3"><h2 class="h5 fw-bold">Business configuration</h2><p class="text-secondary mb-0">Item pricing, pickup orders and cash / manually verified UPI QR payments will be enabled in later phases.</p></section>
+<section class="surface mt-3"><h2 class="h5 fw-bold">Laundry catalogue</h2><p class="text-secondary">Manage garments, categories, services and per-item prices.</p>
+<div class="d-flex flex-wrap gap-2">
+<?php foreach (catalog_definitions() as $key=>$definition): ?>
+<a class="btn <?=$key==='prices'?'btn-primary':'btn-outline-secondary'?>" href="<?=e(url('catalog',['section'=>$key]))?>"><?=e($definition['label'])?></a>
+<?php endforeach; ?>
+</div></section>
 </main><?php page_footer();
 }

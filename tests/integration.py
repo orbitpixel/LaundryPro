@@ -75,3 +75,68 @@ assert "Registered customers" in result and "Good to see you" in result
 assert not any(c.name=="laundrypro_device" for c in owner_jar)
 request(owner,"addresses",expected=403)
 print("Registration, login, device restore, address CRUD, isolation, CSRF, owner roles and logout passed.")
+
+# Phase 2: exercise catalogue management and effective customer visibility.
+def option_id(html, label):
+    escaped = re.escape(label)
+    return re.search(r'<option value="(\d+)"[^>]*>'+escaped+r'</option>',html).group(1)
+
+def entry_edit(section, entry_id=None):
+    return f"catalog-edit&section={section}" + (f"&id={entry_id}" if entry_id else "")
+
+def catalog_submit(section, values, entry_id=None):
+    route = entry_edit(section,entry_id)
+    token = csrf(request(owner,route))
+    return request(owner,route,dict(csrf=token,**values))
+
+def entry_id_from_row(html, name, section):
+    row = next(r for r in re.findall(r'<tr>.*?</tr>',html,flags=re.S) if re.search(r'>\s*'+re.escape(name)+r'\s*</th>',r))
+    return re.search(r'catalog-edit&amp;section='+section+r'&amp;id=(\d+)',row).group(1)
+
+request(customer,"catalog&section=categories",expected=403)
+request(customer,"catalog-edit&section=prices",expected=403)
+request(customer,"catalog-edit&section=categories",dict(csrf=csrf(request(customer,"dashboard")),name="Forbidden",is_active="1"),expected=403)
+request(owner,"price-list",expected=403)
+request(owner,"catalog&section=not-a-table",expected=404)
+request(owner,"catalog-edit&section=categories",dict(name="Missing CSRF",is_active="1"),expected=403)
+assert "No rates available yet" in request(customer,"price-list")
+# Test preloaded items are present but are not assigned unapproved prices.
+assert "Saree" in request(owner,"catalog&section=items")
+assert "Wash &amp; Fold" in request(owner,"catalog&section=services")
+assert "Catalogue entry added" in catalog_submit("categories",dict(name="Test category",is_active="1"))
+assert "already exists" in catalog_submit("categories",dict(name="Test category",is_active="1"))
+category_id = entry_id_from_row(request(owner,"catalog&section=categories"),"Test category","categories")
+assert "Catalogue entry added" in catalog_submit("items",dict(name="Test garment",category_id=category_id,is_active="1"))
+assert "Catalogue entry added" in catalog_submit("services",dict(name="Test service",is_active="1"))
+form = request(owner,entry_edit("prices"))
+item_id = option_id(form,"Test category / Test garment")
+service_id = option_id(form,"Test service")
+data = dict(item_id=item_id,service_id=service_id,amount="35.50",is_active="1")
+assert "valid non-negative INR amount" in catalog_submit("prices",dict(data,amount="-1"))
+assert "valid non-negative INR amount" in catalog_submit("prices",dict(data,amount="1.234"))
+assert "Catalogue entry added" in catalog_submit("prices",data)
+assert "already exists" in catalog_submit("prices",data)
+result=request(customer,"price-list")
+assert "Test garment" in result and "Test service" in result and "35.50" in result
+# Existing price pair is immutable during edit; amount and availability are editable.
+price_rows=request(owner,"catalog&section=prices")
+price_id=re.search(r'catalog-edit&amp;section=prices&amp;id=(\d+)',price_rows).group(1)
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="42.25",is_active="1",item_id="99999",service_id="99999"),price_id)
+assert "42.25" in request(customer,"price-list")
+assert "Catalogue entry updated" in catalog_submit("categories",dict(name="Test category",is_active="0"),category_id)
+assert "Test garment" not in request(customer,"price-list")
+assert "Parent inactive" in request(owner,"catalog&section=prices")
+assert "Catalogue entry updated" in catalog_submit("categories",dict(name="Test category",is_active="1"),category_id)
+assert "Test garment" in request(customer,"price-list")
+assert "Catalogue entry updated" in catalog_submit("services",dict(name="Test service",is_active="0"),service_id)
+assert "Test garment" not in request(customer,"price-list")
+assert "Catalogue entry updated" in catalog_submit("services",dict(name="Test service",is_active="1"),service_id)
+assert "Catalogue entry updated" in catalog_submit("items",dict(name="Test garment",category_id=category_id,is_active="0"),item_id)
+assert "Test garment" not in request(customer,"price-list")
+assert "Catalogue entry updated" in catalog_submit("items",dict(name="Test garment",category_id=category_id,is_active="1"),item_id)
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="42.25",is_active="0"),price_id)
+assert "Test garment" not in request(customer,"price-list")
+assert "Inactive" in request(owner,"catalog&section=prices")
+assert "Test Customer" in request(customer,"dashboard")
+assert "Saved addresses" in request(customer,"addresses")
+print("Catalogue CRUD, price validation, duplicate prevention, role/CSRF protection and visibility checks passed.")
