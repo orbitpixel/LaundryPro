@@ -169,6 +169,12 @@ function billing_void_locked(PDO $pdo,int $orderId,int $actor,string $reason): v
     $stmt->execute([$reason,$orderId]);
     if ($stmt->rowCount()===1) order_event($pdo,$orderId,$actor,'invoice_voided','issued','void',null,null,$reason);
 }
+/** Version-1 snapshots keep the saved address nickname at position zero.
+ * It is not a postal address line; retain it in storage, but omit it on documents.
+ */
+function billing_pickup_address_lines(array $snapshot): array {
+    return array_values(array_filter(array_slice($snapshot['address'],1),static fn($part)=>$part!==''));
+}
 function billing_get_document(array $user,int $orderId,string $type): ?array {
     if (!in_array($type,['invoice','receipt'],true)) return null;
     $owner=$user['role']==='owner';

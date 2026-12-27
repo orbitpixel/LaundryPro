@@ -83,6 +83,8 @@ For a fresh database, import schema, 002, 003, 004, 005, then 006 (optional star
 
 ## Phase 5 — Invoices and receipts
 
+- Invoice and receipt pickup addresses show only the saved postal address lines and optional landmark. Address nicknames (for example Home, Office, or a shortened copy of the street) remain in saved addresses and order snapshots but are omitted from billing documents, including the print/PDF view. Existing documents use the corrected formatting without a database migration.
+
 - Owner → **Business details**: save your actual business name, address and contact phone, plus optional email. No business details are seeded.
 - A numbered service invoice is automatically issued when the owner confirms (or subsequently advances) an eligible order after business details are configured. The document records the original order item/service prices, quantities, customer and pickup details, issue date, exact order total and business contact details.
 - A separate numbered receipt is issued only when the owner verifies full cash or UPI payment. It records amount, method, invoice and order references, verification and issue dates and the UPI reference when applicable. No receipt is created for an unverified payment or a zero-charge order.

@@ -71,6 +71,8 @@ check(!billing_invoice_eligible('placed')&&!billing_invoice_eligible('cancelled'
 check(!$billErrors&&$bill['business_name']==='Test Laundry'&&$bill['business_address']==="10 Street\nPune",'Business contact validation and newline normalization');
 [, $billErrors]=billing_settings_validate(['business_name'=>['bad'],'business_address'=>'','business_phone'=>'abc','business_email'=>'bad']);
 check(count($billErrors)===4,'Reject empty or malformed business details');
+check(billing_pickup_address_lines(['version'=>1,'address'=>['42 Pickup','42 Pickup Avenue','Test Area','Pune, Maharashtra - 411001','Near park']])===['42 Pickup Avenue','Test Area','Pune, Maharashtra - 411001','Near park'],'Postal address excludes the saved label; retains all postal lines and landmark');
+check(billing_pickup_address_lines(['version'=>1,'address'=>['Same address','Same address','Area','Pune, Maharashtra - 411001','']])===['Same address','Area','Pune, Maharashtra - 411001'],'Identical label and street still prints the street once; empty landmark omitted');
 echo "Billing number and business details checks passed.\n";
 
 require dirname(__DIR__) . '/app/reports.php';

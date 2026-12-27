@@ -147,7 +147,7 @@ request(customer,"book-pickup",dict(),expected=403)
 assert "Add a pickup address" in request(customer,"book-pickup")
 assert "No laundry rates available yet" in request(customer,"book-pickup")
 assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="42.25",is_active="1"),price_id)
-booking_address = save(customer,label="Booking Home",address_line="42 Pickup Avenue")
+booking_address = save(customer,label="42 Pickup",address_line="42 Pickup Avenue",landmark="Near test park")
 booking_address_id = re.search(r'address-edit(?:&amp;|&)id=(\d+)',booking_address).group(1)
 other_address = save(other,label="Other Home",address_line="99 Other Street")
 other_address_id = re.search(r'address-edit(?:&amp;|&)id=(\d+)',other_address).group(1)
@@ -415,6 +415,22 @@ invoice=paper(document(customer,order_id,"invoice"))
 receipt=paper(document(customer,order_id,"receipt"))
 assert invoice_number in invoice and "136.50" in invoice and "Test garment" in invoice and "45.50" in invoice
 assert "42 Pickup Avenue" in invoice and "Test Customer" in invoice and "Test Laundry &amp; Care" in invoice
+# The saved nickname (even when it is a prefix of the street) is not a postal line.
+def pickup_lines(document_html):
+    block=re.search(r'<p class="billing-pickup-address">(.*?)</p>',document_html,re.S).group(1)
+    return [html_lib.unescape(line) for line in re.findall(r'<span class="d-block">(.*?)</span>',block,re.S)]
+expected_pickup=["42 Pickup Avenue","Test Area","Pune, Maharashtra - 411001","Near test park"]
+assert pickup_lines(invoice)==expected_pickup
+assert pickup_lines(receipt)==expected_pickup
+assert pickup_lines(paper(document(owner,order_id,"invoice")))==expected_pickup
+assert pickup_lines(paper(document(owner,order_id,"receipt")))==expected_pickup
+if upgrade:
+    # The presentation fix must not rewrite a historical invoice snapshot.
+    saved_snapshot=json.loads(test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={order_id}"))
+    assert saved_snapshot["address"]==["42 Pickup",*expected_pickup]
+    assert pickup_lines(paper(document(customer,order_id,"invoice")))==expected_pickup
+    assert saved_snapshot==json.loads(test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={order_id}"))
+
 assert "99.99" not in invoice and "10 New Road" not in invoice
 assert "Service invoice" in invoice and "not a GST tax invoice" in invoice
 assert receipt_number in receipt and invoice_number in receipt and "136.50" in receipt and "123456789013" in receipt
