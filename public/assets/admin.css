@@ -17,7 +17,8 @@
 .owner-sidebar .brand{color:white;}
 .owner-sidebar .brand-word b{color:var(--owner-lime);}
 .owner-app .brand-mark,.owner-auth .brand-mark{background:var(--owner-lime);color:var(--owner-sidebar);border-radius:12px;transform:rotate(-5deg);width:35px;height:35px;margin:0;font-weight:800;}
-.owner-sidebar-navigation{flex:1;min-height:0;}
+.owner-sidebar-navigation{flex:1 0 auto;min-height:auto;}
+.owner-sidebar-brand,.owner-sidebar-account{flex-shrink:0;}
 .owner-nav-label{color:#a0b3a8;text-transform:uppercase;font-weight:700;font-size:.67rem;letter-spacing:.09em;margin:0 12px 10px;}
 .owner-sidebar nav+nav{margin-top:30px;}
 .owner-app .owner-nav-link{display:flex;align-items:center;gap:12px;text-decoration:none;color:#bccdc2;padding:12px 12px;margin:3px 0;border-radius:9px;font-weight:600;line-height:1.35;min-height:46px;}

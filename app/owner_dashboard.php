@@ -26,7 +26,7 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
     ?><main id="main" class="container app-width owner-dashboard py-4 py-lg-5">
         <div class="owner-page-heading">
             <div><h1 class="page-title mb-2">Dashboard</h1><p class="text-secondary mb-0">Good to see you, <?=e($user['name'])?>. Here is your laundry business overview.</p></div>
-            <a class="btn btn-primary" href="<?=e(url('catalog-edit',['section'=>'prices']))?>"><?=layout_icon('prices')?> Add a price</a>
+            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?=e(url('reports'))?>"><?=layout_icon('reports')?> View reports</a><a class="btn btn-primary" href="<?=e(url('catalog-edit',['section'=>'prices']))?>"><?=layout_icon('prices')?> Add a price</a></div>
         </div>
         <div class="owner-overview-grid mt-4">
             <section class="owner-pickup-card">

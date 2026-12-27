@@ -12,6 +12,8 @@ require dirname(__DIR__) . '/app/order_management.php';
 require dirname(__DIR__) . '/app/order_management_views.php';
 require dirname(__DIR__) . '/app/billing.php';
 require dirname(__DIR__) . '/app/billing_views.php';
+require dirname(__DIR__) . '/app/reports.php';
+require dirname(__DIR__) . '/app/report_views.php';
 
 try {
     start_web_session();
@@ -275,6 +277,26 @@ try {
             $order = $id !== null ? booking_order($user,$id) : null;
             if (!$order) { http_response_code(404); exit('Order not found.'); }
             booking_detail_view($user,$order);
+        }
+    } elseif ($route === 'reports' || $route === 'reports-export') {
+        $user=require_role('owner');
+        if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+        if (!booking_ready()||!operations_ready()) operations_migration_view($user);
+        else {
+            try { $range=report_range($_GET); }
+            catch (DomainException $ex) {
+                http_response_code(400);
+                if ($route==='reports-export') exit($ex->getMessage());
+                $range=report_range([]);
+                reports_view($user,$range,null,[$ex->getMessage()]);
+                exit;
+            }
+            if ($route==='reports-export') {
+                $type=$_GET['type']??'';
+                if (!is_string($type)||!isset(report_export_types()[$type])) { http_response_code(404); exit('Report not found.'); }
+                report_export($type,$range);
+            }
+            reports_view($user,$range,report_data($range));
         }
     } elseif ($route === 'admin') {
         $user = require_role('owner');

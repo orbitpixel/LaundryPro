@@ -1,4 +1,4 @@
-# LaundryPro — Phase 5
+# LaundryPro — Phase 6
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -35,6 +35,23 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Customer order history and owner pickup request list/detail. New orders start as pickup requests, not confirmed appointments.
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
+
+## Phase 6 — Reports and analytics
+
+- Owner → **Reports & analytics** offers Today, Last 7 days, Last 30 days (default), This month and an inclusive custom date range of up to 366 days. Dates use the configured business timezone; database queries use half-open UTC boundaries so local midnight and daylight-saving transitions are handled correctly.
+- **Verified collections** are full payments independently marked paid, grouped by their actual verification time. This includes payments for earlier bookings that were verified within the selected dates. Submitted UPI references awaiting verification are never counted as received.
+- **Booked order value**, outstanding balance, garments, customers, average booking value and service demand apply to requests created in the selected period, excluding cancelled orders for value/demand metrics. Pending and unpaid balances are current states of that booking cohort, not a reconstructed past balance. Pickup request counts and the current status distribution include cancelled requests.
+- Charts use daily buckets up to 31 days, weekly buckets up to 92 days and monthly buckets for longer ranges. Charts have exact-value data tables; no external charting service or runtime library is needed.
+- Show verified cash/UPI collections, outstanding unpaid/pending balances, number of UPI references awaiting verification, new customer registrations, unique ordering customers, repeat-in-period customers (two or more non-cancelled bookings), garments booked, average booking value, and top 10 service and garment/service combinations. Popularity is grouped by original saved names so catalogue renames do not rewrite history.
+- Download UTF-8 CSVs for orders, verified payments, service summary, garment/service breakdown and trend buckets. Exports use the exact selected date range, preserve decimal currency amounts, and omit customer names, phone numbers, addresses and UPI references. User-controlled spreadsheet formula prefixes are escaped. Reports and exports are owner-only and read-only.
+- These are operational metrics, not profit, expense, GST, refund or statutory accounting reports. No return, expense or tax dataset exists in the current app.
+
+### Upgrade an existing Phase 5 installation
+
+1. Merge the Phase 6 PR and pull the latest code, keeping the current local configuration.
+2. Refresh your XAMPP application, sign in as owner, and open **Reports & analytics** from the sidebar (or **View reports** from Dashboard).
+3. **No new SQL migration is required.** Reports use the existing Phase 3 orders and Phase 4 payment tables. If earlier migrations have not been imported, complete those first.
+4. Select dates and download the CSVs as needed. Test in the intended browser; reports are calculated from actual stored data and display zeros for empty periods.
 
 ## Phase 5 — Invoices and receipts
 
@@ -146,9 +163,9 @@ config.example.php   Non-secret example configuration
 
 ## Test plan
 
-Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers, independent QR matrix verification and browser smoke tests, including printable invoice/receipt PDFs. CI applies the billing migration after existing Phase 4 test orders and payments to verify preservation. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
+Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers, independent QR matrix verification and browser smoke tests, including printable invoice/receipt PDFs. CI applies the billing migration after existing Phase 4 test orders and payments to verify preservation, then tests reports using historical UTC boundary fixtures in the disposable test database. Reports also have browser chart, filter and CSV download checks. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
 
 ## Next phases
 
-1. Reports and analytics.
-2. Notifications, PWA, privacy/recovery controls and production deployment.
+1. Notifications and PWA.
+2. Privacy/recovery controls and production deployment.
