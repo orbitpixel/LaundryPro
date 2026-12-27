@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/app/bootstrap.php';
+require dirname(__DIR__) . '/app/accounts.php';
 require dirname(__DIR__) . '/app/auth.php';
 require dirname(__DIR__) . '/app/addresses.php';
 require dirname(__DIR__) . '/app/views.php';
+require dirname(__DIR__) . '/app/account_views.php';
 require dirname(__DIR__) . '/app/catalog.php';
 require dirname(__DIR__) . '/app/catalog_views.php';
 require dirname(__DIR__) . '/app/bookings.php';
@@ -39,14 +41,17 @@ try {
             $password = password_field('password');
             if ($route === 'register') {
                 if (!$phone) $errors[] = 'Enter a valid Indian mobile number.';
-                if ($values['name'] === '' || strlen($values['name']) > 100) $errors[] = 'Enter your full name (up to 100 bytes).';
+                if (!account_name_valid($values['name'])) $errors[] = 'Enter your full name (up to 100 bytes).';
                 if (!valid_password($password)) $errors[] = 'Choose a password of 10–72 bytes.';
                 if ($password !== password_field('confirm_password')) $errors[] = 'Passwords do not match.';
                 if (!$errors) {
                     try {
                         $stmt = db()->prepare("INSERT INTO users(name,phone,password_hash,role) VALUES(?,?,?,'customer')");
                         $stmt->execute([$values['name'],$phone,password_hash($password,PASSWORD_DEFAULT)]);
-                        sign_in(['id'=>db()->lastInsertId(),'role'=>'customer'],field('remember') === '1');
+                        if (!sign_in(['id'=>db()->lastInsertId(),'role'=>'customer'],field('remember') === '1')) {
+                            flash('Your account access has changed. Please sign in again.','warning');
+                            redirect('login');
+                        }
                         flash('Welcome! Add your first pickup address.');
                         redirect('addresses');
                     } catch (PDOException $ex) {
@@ -60,21 +65,23 @@ try {
                     $errors[] = 'Too many sign-in attempts. Try again in 15 minutes.';
                 } else {
                     log_attempt($keys);
-                    $stmt = db()->prepare('SELECT * FROM users WHERE phone=? AND role=?');
+                    $stmt = db()->prepare(account_select('u.*').' WHERE u.phone=? AND u.role=?');
                     $stmt->execute([$phone ?? '',$route === 'owner-login' ? 'owner' : 'customer']);
                     $found = $stmt->fetch();
                     // Use a dummy hash for missing users to reduce timing differences.
                     $hash = $found['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
                     $valid = valid_password($password) && password_verify($password,$hash);
-                    if (!$found || !$valid) {
+                    if (!$found || !$valid || $found['account_state']!=='active') {
                         $errors[] = 'The mobile number or password is incorrect.';
                     } else {
                         if (password_needs_rehash($hash,PASSWORD_DEFAULT)) {
-                            $stmt = db()->prepare('UPDATE users SET password_hash=? WHERE id=?');
-                            $stmt->execute([password_hash($password,PASSWORD_DEFAULT),$found['id']]);
+                            $newHash=password_hash($password,PASSWORD_DEFAULT);
+                            $stmt = db()->prepare('UPDATE users SET password_hash=? WHERE id=? AND password_hash=?');
+                            $stmt->execute([$newHash,$found['id'],$found['password_hash']]);
+                            if ($stmt->rowCount()===1) $found['password_hash']=$newHash;
                         }
-                        sign_in($found,field('remember') === '1');
-                        redirect($found['role'] === 'owner' ? 'admin' : 'dashboard');
+                        if (sign_in($found,field('remember') === '1')) redirect($found['role'] === 'owner' ? 'admin' : 'dashboard');
+                        $errors[]='The mobile number or password is incorrect.';
                     }
                 }
             }
@@ -331,6 +338,76 @@ try {
         $page=is_string($raw)?(catalog_id($raw)??1):1;
         [$rows,$page,$pages]=$summary['available']?notification_list($recipient,$unread,$page):[[],1,1];
         notifications_view($user,$rows,$page,$pages,$unread,$summary);
+    } elseif ($route==='owner-profile') {
+        $user=require_role('owner');
+        if (!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)) { http_response_code(405); header('Allow: GET, POST'); exit('Method not allowed.'); }
+        $name=$user['name'];
+        if ($post) {
+            $name=field('name');
+            if (account_name_valid($name)) {
+                owner_profile_save((int)$user['id'],$name);
+                flash('Profile updated.');
+                redirect('owner-profile');
+            }
+            $errors[]='Enter a valid profile name (up to 100 bytes).';
+        }
+        owner_profile_view($user,$name,$errors);
+    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-address-edit','customer-address-delete'],true)) {
+        $user=require_role('owner');
+        $method=$_SERVER['REQUEST_METHOD'];
+        $writeOnly=in_array($route,['customer-state','customer-address-delete'],true);
+        $allowed=$writeOnly?['POST']:($route==='customers'?['GET']:['GET','POST']);
+        if (!in_array($method,$allowed,true)) { http_response_code(405); header('Allow: '.implode(', ',$allowed)); exit('Method not allowed.'); }
+        if (!accounts_ready()) { accounts_migration_view($user); }
+        elseif ($route==='customers') {
+            $raw=$_GET['q']??'';$query=is_string($raw)?trim($raw):'';
+            $state=$_GET['status']??'all';$pageRaw=$_GET['page']??'1';
+            if (!is_string($raw)||strlen($query)>100||!preg_match('//u',$query)||!is_string($state)||!in_array($state,['all','active','disabled','archived'],true)) { http_response_code(400); exit('Invalid customer search.'); }
+            $page=is_string($pageRaw)?(catalog_id($pageRaw)??1):1;
+            [$rows,$page,$pages,$total]=customer_list($query,$state,$page);
+            customers_view($user,$rows,$query,$state,$page,$pages,$total);
+        } else {
+            $raw=$_GET['id']??'';$id=is_string($raw)?catalog_id($raw):null;
+            if (!$id||!($customer=customer_get($id))) { http_response_code(404); exit('Customer not found.'); }
+            try {
+                if ($route==='customer-state') {
+                    $action=field('action');
+                    if (!in_array($action,['disable','enable','restore','delete'],true)) { http_response_code(400); exit('Invalid customer action.'); }
+                    if ($action==='delete'&&field('confirm')!=='1') { http_response_code(400); exit('Confirm the deletion or archive first.'); }
+                    try { $message=customer_change_state($id,$action);flash($message); }
+                    catch (DomainException $ex) { flash($ex->getMessage(),'warning');redirect('customer-edit',['id'=>$id]); }
+                    if ($message==='Customer deleted.') redirect('customers');
+                    redirect('customer-edit',['id'=>$id]);
+                } elseif ($route==='customer-address-delete') {
+                    $addressId=catalog_id(field('address_id'));
+                    if (!$addressId) { http_response_code(404); exit('Address not found.'); }
+                    customer_address_change($id,$addressId,null);
+                    flash('Address deleted.');redirect('customer-edit',['id'=>$id]);
+                } elseif ($route==='customer-address-edit') {
+                    $rawAddress=$_GET['address_id']??null;
+                    $addressId=$rawAddress===null?null:(is_string($rawAddress)?catalog_id($rawAddress):null);
+                    if ($rawAddress!==null&&(!$addressId||!($values=address_get($addressId,$id)))) { http_response_code(404); exit('Address not found.'); }
+                    if ($post) {
+                        [$values,$errors]=address_values();
+                        if (!$errors) {
+                            customer_address_change($id,$addressId,$values);
+                            flash($addressId===null?'Address added.':'Address updated.');redirect('customer-edit',['id'=>$id]);
+                        }
+                    }
+                    address_form($user,$addressId,$values,$errors,$customer);
+                } else {
+                    $values=$customer;
+                    if ($post) {
+                        [$values,$errors]=account_values();
+                        if (!$errors) {
+                            try { customer_update($id,$values);flash('Customer updated.');redirect('customer-edit',['id'=>$id]); }
+                            catch (DomainException $ex) { $errors[]=$ex->getMessage(); }
+                        }
+                    }
+                    customer_manage_view($user,$customer,$values,$errors,address_list($id),customer_order_count($id));
+                }
+            } catch (OutOfBoundsException $ex) { http_response_code(404); exit($ex->getMessage()); }
+        }
     } elseif ($route === 'admin') {
         $user = require_role('owner');
         $customers = (int)db()->query("SELECT COUNT(*) FROM users WHERE role='customer'")->fetchColumn();

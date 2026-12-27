@@ -35,6 +35,8 @@ function owner_sidebar(array $user,string $route): void {
                 <?php owner_nav_link('Reports & analytics','reports','reports',[],$route==='reports'); ?>
                 <?php owner_nav_link('Notifications','bell','notifications',[],$route==='notifications'); ?>
                 <?php owner_nav_link('Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
+                <?php owner_nav_link('Customers','people','customers',[],in_array($route,['customers','customer-edit','customer-address-edit'],true)); ?>
+                <?php owner_nav_link('My profile','account','owner-profile',[],$route==='owner-profile'); ?>
                 <?php owner_nav_link('Payment settings','payment','payment-settings',[],$route==='payment-settings'); ?>
                 <?php owner_nav_link('Invoices & receipts','invoice','billing-documents',[],in_array($route,['billing-documents','billing-document'],true)); ?>
                 <?php owner_nav_link('Business details','business','billing-settings',[],$route==='billing-settings'); ?>

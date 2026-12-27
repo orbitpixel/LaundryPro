@@ -244,6 +244,29 @@ async function checkOverflow(page,label) {
         await customer.context().setOffline(false);
         await customer.getByRole('link',{name:'Try again'}).click();
         await customer.locator('.customer-nav').waitFor();
-        console.log('Browser checks: account UI, booking, payments, billing, reports, notifications, service worker, offline privacy and PWA manifest passed.');
+        // Customer management and profile controls in the owner theme.
+        await owner.goto(base+'owner-profile',{waitUntil:'domcontentloaded'});
+        await owner.locator('#name').fill('Browser Owner');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Save profile'}).click()]);
+        assert.equal(await owner.locator('.owner-account-text strong').textContent(),'Browser Owner');
+        await owner.locator('#name').fill('Test Owner');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Save profile'}).click()]);
+        await owner.goto(base+'customers',{waitUntil:'domcontentloaded'});
+        await owner.locator('#customer-search').fill('Test Customer');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Search',exact:true}).click()]);
+        assert.equal(await owner.locator('[data-customer-id]').count(),1);
+        await checkOverflow(owner,'Customer administration list');
+        await owner.screenshot({path:path.join(out,'admin-customers.png'),fullPage:true});
+        await owner.getByRole('link',{name:'Manage',exact:true}).click();
+        assert.equal(await owner.locator('#name').inputValue(),'Test Customer');
+        await owner.getByRole('heading',{name:'Customer information',exact:true}).waitFor();
+        await owner.getByRole('button',{name:'Disable account',exact:true}).waitFor();
+        await owner.getByRole('button',{name:'Archive customer',exact:true}).waitFor();
+        await owner.getByRole('link',{name:'Add address',exact:true}).waitFor();
+        await checkOverflow(owner,'Customer administration detail');
+        await owner.screenshot({path:path.join(out,'admin-customer-details.png'),fullPage:true});
+        await owner.setViewportSize({width:390,height:844});
+        await checkOverflow(owner,'Customer administration mobile');
+        console.log('Browser checks: customer administration, owner profile, account UI, booking, payments, billing, reports, notifications, and PWA passed.');
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

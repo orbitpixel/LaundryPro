@@ -35,7 +35,7 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
                 <p><?=$bookingReady?'Awaiting confirmation':'Booking setup required'?></p>
                 <a class="owner-pickup-action" href="<?=e(url('orders'))?>">View requests <span aria-hidden="true">↗</span></a>
             </section>
-            <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('people')?></span><h2>Registered customers</h2><p class="owner-stat-value"><?=number_format($customers)?></p><small>Customer accounts</small></section>
+            <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('people')?></span><h2>Registered customers</h2><p class="owner-stat-value"><?=number_format($customers)?></p><a class="owner-text-link" href="<?=e(url('customers'))?>">Manage customers <?=layout_icon('arrow')?></a></section>
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('address')?></span><h2>Saved pickup addresses</h2><p class="owner-stat-value"><?=number_format($addresses)?></p><small>Collection locations</small></section>
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('prices')?></span><h2>Published rates</h2><p class="owner-stat-value"><?=$catalogReady?number_format($counts['prices']):'—'?></p><a class="owner-text-link" href="<?=e(url('catalog',['section'=>'prices']))?>">Manage pricing <?=layout_icon('arrow')?></a></section>
         </div>

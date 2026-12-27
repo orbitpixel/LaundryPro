@@ -734,3 +734,131 @@ assert "Business details saved" in billing_settings_post(name="Updated Laundry",
 assert invoice==paper(document(customer,order_id,"invoice"))
 assert receipt==paper(document(customer,order_id,"receipt"))
 print("Branding: fallback, public manifest privacy, stored business names, escaped HTML, live rename and immutable historical documents passed.")
+
+# Owner profile and customer administration: apply the migration to existing data.
+from copy import copy
+def admin_customer_edit(customer_id, name, phone, expected=200):
+    route=f"customer-edit&id={customer_id}"
+    return request(owner,route,dict(csrf=csrf(request(owner,route)),name=name,phone=phone),expected)
+def admin_customer_action(customer_id, action_name, confirm="1", expected=200):
+    return request(owner,f"customer-state&id={customer_id}",dict(csrf=csrf(request(owner,"customers")),action=action_name,confirm=confirm),expected)
+def login_customer(browser, phone, remember="1"):
+    return request(browser,"login",dict(csrf=csrf(request(browser,"login")),phone=phone,password=PASSWORD,remember=remember))
+def clone_browser(jar,device_only=False):
+    browser,new_jar=client()
+    for cookie in jar:
+        if not device_only or cookie.name=="laundrypro_device":
+            new_jar.set_cookie(copy(cookie))
+    return browser,new_jar
+
+if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
+    request(owner,"customers",expected=503)
+    before=test_db_sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM addresses),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_invoices),(SELECT COUNT(*) FROM laundry_receipts)")
+    test_db_sql(migration="007_customer_management.sql")
+    test_db_sql(migration="007_customer_management.sql")
+    assert before==test_db_sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM addresses),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_invoices),(SELECT COUNT(*) FROM laundry_receipts)")
+    assert "Test Customer" in request(customer,"dashboard"), "Pre-upgrade active session remains valid"
+    request(customer,"customers",expected=403)
+    request(customer,"owner-profile",expected=403)
+    request(guest,"customers") # Guest redirected to owner login.
+    owner_id=int(test_db_sql("SELECT id FROM users WHERE role='owner'"))
+    request(owner,f"customer-edit&id={owner_id}",expected=404)
+    request(owner,"customers",dict(csrf=csrf(request(owner,"admin"))),expected=405)
+    token=csrf(request(owner,"owner-profile"))
+    assert "Enter a valid profile name" in request(owner,"owner-profile",dict(csrf=token,name=""))
+    assert "Profile updated" in request(owner,"owner-profile",dict(csrf=token,name="Updated Owner"))
+    assert "Good to see you, Updated Owner" in request(owner,"admin")
+    assert "Profile updated" in request(owner,"owner-profile",dict(csrf=csrf(request(owner,"owner-profile")),name="Test Owner"))
+    assert test_db_sql("SELECT COUNT(*) FROM users WHERE role='owner'")=="1"
+
+    managed, managed_jar=client()
+    register(managed,"9876543213","Manage Me")
+    addr=save(managed,label="Editable Home",address_line="10 Original Road")
+    managed_address=int(re.search(r'address-edit(?:&amp;|&)id=(\d+)',addr).group(1))
+    managed_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543213'"))
+    target_route=f"customer-edit&id={managed_id}"
+    assert "Manage Me" in request(owner,"customers&q=Manage+Me&status=active")
+    assert "Manage Me" not in request(owner,"customers&q=Manage+Me&status=disabled")
+    assert "No customers match" in request(owner,"customers&q=%25")
+    request(owner,"customers&status=unknown",expected=400)
+    request(customer,target_route,expected=403)
+    request(owner,f"customer-state&id={managed_id}",expected=405)
+    request(owner,f"customer-state&id={managed_id}",dict(action="disable"),expected=403)
+    request(owner,f"customer-state&id={owner_id}",dict(csrf=csrf(request(owner,"customers")),action="disable"),expected=404)
+    request(owner,f"customer-state&id={managed_id}",dict(csrf=csrf(request(owner,"customers")),action="delete"),expected=400)
+    assert "already registered" in admin_customer_edit(managed_id,"Manage Me","9876543210")
+    assert "valid Indian mobile" in admin_customer_edit(managed_id,"Manage Me","invalid")
+    assert "Customer updated" in admin_customer_edit(managed_id,"Updated Customer","9876543213")
+    assert "Updated Customer" in request(managed,"dashboard")
+
+    # Admin address actions must remain scoped to the selected customer.
+    other_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543211'"))
+    request(owner,f"customer-address-edit&id={other_id}&address_id={managed_address}",expected=404)
+    request(owner,f"customer-address-delete&id={other_id}",dict(csrf=csrf(request(owner,"customers")),address_id=managed_address),expected=404)
+    request(customer,f"customer-address-edit&id={managed_id}&address_id={managed_address}",expected=403)
+    address_route=f"customer-address-edit&id={managed_id}&address_id={managed_address}"
+    form=dict(csrf=csrf(request(owner,address_route)),label="Edited Home",address_line="20 Updated Road",locality="Test Area",city="Pune",state="Maharashtra",postal_code="411002",landmark="Near park")
+    assert "Address updated" in request(owner,address_route,form)
+    assert "20 Updated Road" in request(managed,"addresses")
+    add_route=f"customer-address-edit&id={managed_id}"
+    form.update(csrf=csrf(request(owner,add_route)),label="Office",address_line="30 Office Road")
+    assert "Address added" in request(owner,add_route,form)
+    assert "30 Office Road" in request(managed,"addresses")
+    added_id=int(test_db_sql(f"SELECT id FROM addresses WHERE user_id={managed_id} AND label='Office'"))
+    assert "Address deleted" in request(owner,f"customer-address-delete&id={managed_id}",dict(csrf=csrf(request(owner,target_route)),address_id=added_id))
+    assert "30 Office Road" not in request(managed,"addresses")
+    assert "20 Updated Road" in request(managed,"addresses")
+
+    # Name updates preserve access; phone updates invalidate existing and remembered sessions.
+    stale_phone,_=clone_browser(managed_jar)
+    stale_phone_device,_=clone_browser(managed_jar,True)
+    assert "Customer updated" in admin_customer_edit(managed_id,"Updated Customer","9876543214")
+    assert "Welcome back" in request(stale_phone,"dashboard")
+    assert "Welcome back" in request(stale_phone_device,"dashboard")
+    assert "The mobile number or password is incorrect" in login_customer(managed,"9876543213")
+    assert "Updated Customer" in login_customer(managed,"9876543214")
+    stale_session,_=clone_browser(managed_jar)
+    stale_device,_=clone_browser(managed_jar,True)
+    # A new browser with a copied session must fail after disable and after re-enable.
+    assert "Customer disabled" in admin_customer_action(managed_id,"disable")
+    assert "Updated Customer" in request(owner,"customers&q=Updated+Customer&status=disabled")
+    assert "Welcome back" in request(managed,"dashboard")
+    request(managed,"notifications-summary",expected=403)
+    assert "The mobile number or password is incorrect" in login_customer(managed,"9876543214")
+    assert test_db_sql(f"SELECT COUNT(*) FROM remembered_devices WHERE user_id={managed_id}")=="0"
+    assert "Customer enabled" in admin_customer_action(managed_id,"enable")
+    assert "Welcome back" in request(stale_session,"dashboard")
+    assert "Welcome back" in request(stale_device,"dashboard")
+    assert "Updated Customer" in login_customer(managed,"9876543214")
+
+    # No-history deletion cascades only the account's own saved addresses/devices.
+    assert "Customer deleted" in admin_customer_action(managed_id,"delete")
+    assert test_db_sql(f"SELECT COUNT(*) FROM users WHERE id={managed_id}")=="0"
+    assert test_db_sql(f"SELECT COUNT(*) FROM addresses WHERE user_id={managed_id}")=="0"
+    assert test_db_sql(f"SELECT COUNT(*) FROM remembered_devices WHERE user_id={managed_id}")=="0"
+    assert "Welcome back" in request(managed,"dashboard")
+    request(owner,target_route,expected=404)
+
+    # A customer with orders is archived, not hard-deleted; records remain visible.
+    other_count=test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")
+    historical_receipt=paper(document(owner,second,"receipt"))
+    assert "Customer archived" in admin_customer_action(other_id,"delete")
+    assert "Other Customer" in request(owner,"customers&q=Other+Customer&status=archived")
+    assert "Welcome back" in request(other,"dashboard")
+    assert "The mobile number or password is incorrect" in login_customer(other,"9876543211")
+    assert test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")==other_count
+    assert historical_receipt==paper(document(owner,second,"receipt"))
+    assert "Customer restored and enabled" in admin_customer_action(other_id,"restore")
+    assert "Other Customer" in login_customer(other,"9876543211")
+
+    # Editing saved addresses must not rewrite pickup or billing history.
+    original_history=paper(document(owner,notification_order,"invoice"))
+    original_snapshot=test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={notification_order}")
+    client_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543210'"))
+    edit_route=f"customer-address-edit&id={client_id}&address_id={customer_address_id}"
+    f=dict(csrf=csrf(request(owner,edit_route)),label="Updated Notification Home",address_line="88 Future Road",locality="Test Area",city="Pune",state="Maharashtra",postal_code="411001",landmark="")
+    assert "Address updated" in request(owner,edit_route,f)
+    assert "88 Future Road" in request(customer,"addresses")
+    assert original_history==paper(document(owner,notification_order,"invoice"))
+    assert original_snapshot==test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={notification_order}")
+    print("Customer administration: migration, profile, role isolation, edit validation, scoped addresses, session/device revocation, deletion, reversible archival and immutable billing passed.")
