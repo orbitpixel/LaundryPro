@@ -19,6 +19,7 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
         [$orders]=booking_orders($user,1);
         $recent=array_slice($orders,0,5);
     }
+    $payments=$bookingReady&&operations_ready()?payment_overview():null;
     $pending=$states['placed']??0;
     $total=array_sum($states);
     page_header('Owner dashboard',$user);
@@ -38,6 +39,14 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('address')?></span><h2>Saved pickup addresses</h2><p class="owner-stat-value"><?=number_format($addresses)?></p><small>Collection locations</small></section>
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('prices')?></span><h2>Published rates</h2><p class="owner-stat-value"><?=$catalogReady?number_format($counts['prices']):'—'?></p><a class="owner-text-link" href="<?=e(url('catalog',['section'=>'prices']))?>">Manage pricing <?=layout_icon('arrow')?></a></section>
         </div>
+        <?php if ($payments): ?><section class="surface mt-4">
+            <div class="owner-card-heading"><div><h2>Payment overview</h2><p>Receipts independently verified by the owner</p></div><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('payment-settings'))?>">Payment settings</a></div>
+            <div class="payment-overview-grid">
+                <a href="<?=e(url('orders',['payment'=>'paid']))?>" class="payment-overview-item"><span class="text-secondary">Total received</span><strong>₹<?=e($payments['received'])?></strong></a>
+                <a href="<?=e(url('orders'))?>" class="payment-overview-item"><span class="text-secondary">Outstanding (incl. verification)</span><strong>₹<?=e($payments['outstanding'])?></strong></a>
+                <a href="<?=e(url('orders',['payment'=>'pending']))?>" class="payment-overview-item"><span class="text-secondary">UPI references to verify</span><strong><?=number_format((int)$payments['pending_count'])?></strong></a>
+            </div>
+        </section><?php elseif ($bookingReady): ?><div class="alert alert-info mt-4">Import <code>database/migrations/004_order_management.sql</code> to enable payment and order management.</div><?php endif; ?>
         <div class="owner-content-grid mt-4">
             <section class="surface owner-recent">
                 <div class="owner-card-heading"><div><h2>Recent pickup requests</h2><p>Latest customer bookings</p></div><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('orders'))?>">All requests</a></div>

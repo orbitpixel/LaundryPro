@@ -70,7 +70,7 @@ function booking_form(array $user,array $addresses,array $rates,array $values,ar
                             <div class="d-flex justify-content-between align-items-center gap-2 mt-2"><span class="fw-semibold">Estimated total</span><strong class="fs-3" data-booking-total>₹<?=e(booking_decimal($initialPaise))?></strong></div>
                         </div>
                         <noscript><p class="small text-secondary">Your final total will be calculated from the selected quantities on submission.</p></noscript>
-                        <p class="small text-secondary mt-2">The owner will confirm the requested pickup. No payment is collected now.</p>
+                        <p class="small text-secondary mt-2">The owner will confirm the requested pickup. You can select a payment method after submitting your request.</p>
                         <p class="small text-danger d-none" data-booking-error role="alert"></p>
                         <input type="hidden" name="form_end" value="1">
                         <button class="btn btn-primary w-100" type="submit" data-booking-submit>Request pickup</button>
@@ -82,24 +82,28 @@ function booking_form(array $user,array $addresses,array $rates,array $values,ar
 }
 
 function booking_status_label(string $status): string {
-    return ['placed'=>'Pickup requested','confirmed'=>'Pickup confirmed','collected'=>'Collected','processing'=>'Processing','ready'=>'Ready','delivered'=>'Delivered','cancelled'=>'Cancelled'][$status] ?? ucfirst($status);
+    return ['placed'=>'Pickup requested','confirmed'=>'Pickup confirmed','collected'=>'Clothes collected','processing'=>'Laundry in progress','ready'=>'Ready for delivery','delivered'=>'Delivered','cancelled'=>'Cancelled'][$status] ?? ucfirst($status);
 }
-function booking_list_view(array $user,array $orders,int $page,int $pages): void {
+function booking_list_view(array $user,array $orders,int $page,int $pages,string $filter=''): void {
     $owner = $user['role']==='owner';
     $title = $owner ? 'Pickup requests' : 'My orders';
     page_header($title,$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="page-title"><?=e($title)?></h1><p class="text-secondary mb-0"><?=$owner?'Review customer pickup requests.':'View your pickup requests and order history.'?></p></div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="page-title"><?=e($title)?></h1><p class="text-secondary mb-0"><?=$owner?'Manage pickup requests and verify payments.':'View your pickup requests and order history.'?></p></div>
         <?php if (!$owner): ?><a class="btn btn-primary" href="<?=e(url('book-pickup'))?>">+ Book pickup</a><?php endif; ?></div>
-        <?php if (!$orders): ?><section class="surface text-center empty-state"><h2 class="h5"><?=$owner?'No pickup requests yet':'You have no orders yet'?></h2><p class="text-secondary mb-0"><?=$owner?'New customer bookings will appear here.':'Book a laundry pickup when you are ready.'?></p></section><?php endif; ?>
+        <?php if ($owner && operations_ready()): ?><nav class="payment-filters mb-3" aria-label="Filter by payment status">
+        <?php foreach ([''=>'All payments','unpaid'=>'Unpaid','pending'=>'Awaiting verification','paid'=>'Paid'] as $value=>$label): ?>
+            <a class="btn <?=$filter===$value?'btn-primary':'btn-outline-secondary'?> btn-sm" href="<?=e(url('orders',$value===''?[]:['payment'=>$value]))?>" <?=$filter===$value?'aria-current="page"':''?>><?=e($label)?></a>
+        <?php endforeach; ?></nav><?php endif; ?>
+        <?php if (!$orders): ?><section class="surface text-center empty-state"><h2 class="h5"><?=$owner?($filter!==''?'No matching payments':'No pickup requests yet'):'You have no orders yet'?></h2><p class="text-secondary mb-0"><?=$owner?($filter!==''?'Try another payment filter.':'New customer bookings will appear here.'):'Book a laundry pickup when you are ready.'?></p></section><?php endif; ?>
         <?php if ($owner && $orders): ?>
         <section class="surface owner-requests-table"><div class="table-responsive"><table class="table owner-data-table align-middle mb-0">
-        <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Pickup date / time</th><th scope="col">Location</th><th scope="col">Garments</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Pickup date / time</th><th scope="col">Location</th><th scope="col">Garments</th><th scope="col">Amount</th><th scope="col">Status</th><?php if (operations_ready()): ?><th scope="col">Payment</th><?php endif; ?><th scope="col">Action</th></tr></thead>
         <tbody><?php foreach ($orders as $order): ?><tr>
             <th scope="row"><a class="owner-order-link" href="<?=e(url('order-detail',['id'=>$order['id']]))?>"><?=e(booking_reference((int)$order['id']))?></a></th>
             <td><?=e($order['customer_name'])?></td><td><?=e($order['pickup_date'])?><small class="d-block text-secondary"><?=e(booking_slots()[$order['pickup_slot']]??$order['pickup_slot'])?></small></td>
             <td><?=e($order['pickup_label'])?></td><td><?=e($order['total_quantity'])?></td><td class="text-nowrap fw-semibold">₹<?=e($order['total_amount'])?></td>
-            <td><span class="catalog-status catalog-active"><?=e(booking_status_label($order['status']))?></span></td><td><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('order-detail',['id'=>$order['id']]))?>">View order</a></td>
+            <td><span class="catalog-status catalog-active"><?=e(booking_status_label($order['status']))?></span></td><?php if ($order['payment_state']!==null): ?><td><?php order_status_badge($order['payment_state']); ?><small class="d-block text-secondary"><?=e(payment_method_label($order['payment_method']))?></small></td><?php endif; ?><td><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('order-detail',['id'=>$order['id']]))?>">View order</a></td>
         </tr><?php endforeach; ?></tbody></table></div></section>
         <?php elseif (!$owner): ?>
         <div class="row g-3">
@@ -108,38 +112,47 @@ function booking_list_view(array $user,array $orders,int $page,int $pages): void
                 <h2 class="h5 fw-bold mb-0"><?=e(booking_reference((int)$order['id']))?></h2><span class="catalog-status catalog-active"><?=e(booking_status_label($order['status']))?></span></div>
                 <?php if ($owner): ?><p class="fw-semibold mb-1 mt-3"><?=e($order['customer_name'])?></p><?php endif; ?>
                 <p class="text-secondary mb-1 mt-2"><?=e($order['pickup_date'])?> · <?=e(booking_slots()[$order['pickup_slot']]??$order['pickup_slot'])?></p>
-                <p class="text-secondary mb-3"><?=e($order['pickup_label'])?> · <?=e($order['total_quantity'])?> garments</p>
+                <p class="text-secondary mb-2"><?=e($order['pickup_label'])?> · <?=e($order['total_quantity'])?> garments</p>
+                <?php if ($order['payment_state']!==null): ?><div class="mb-3"><?php order_status_badge($order['payment_state']); ?></div><?php endif; ?>
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><strong class="fs-5">₹<?=e($order['total_amount'])?></strong><a class="btn btn-outline-secondary" href="<?=e(url('order-detail',['id'=>$order['id']]))?>">View order</a></div>
             </article></div>
         <?php endforeach; ?>
         </div>
         <?php endif; ?>
         <?php if ($pages>1): ?><nav class="d-flex gap-3 align-items-center mt-4" aria-label="Order pages">
-        <?php if ($page>1): ?><a class="btn btn-outline-secondary" href="<?=e(url('orders',['page'=>$page-1]))?>">Previous</a><?php endif; ?>
+        <?php if ($page>1): ?><a class="btn btn-outline-secondary" href="<?=e(url('orders',['page'=>$page-1]+($filter!==''?['payment'=>$filter]:[])))?>">Previous</a><?php endif; ?>
         <span>Page <?=$page?> of <?=$pages?></span>
-        <?php if ($page<$pages): ?><a class="btn btn-outline-secondary" href="<?=e(url('orders',['page'=>$page+1]))?>">Next</a><?php endif; ?></nav><?php endif; ?>
+        <?php if ($page<$pages): ?><a class="btn btn-outline-secondary" href="<?=e(url('orders',['page'=>$page+1]+($filter!==''?['payment'=>$filter]:[])))?>">Next</a><?php endif; ?></nav><?php endif; ?>
     </main><?php page_footer();
 }
 
 function booking_detail_view(array $user,array $record): void {
     $order=$record['order'];$lines=$record['lines'];$owner=$user['role']==='owner';
     $reference=booking_reference((int)$order['id']);
+    $ready=operations_ready();
+    $payment=$ready?order_payment((int)$order['id']):null;
+    $events=$ready?order_events((int)$order['id']):[];
     page_header($reference,$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
         <a class="back-link" href="<?=e(url('orders'))?>">← <?=$owner?'Pickup requests':'My orders'?></a>
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3"><h1 class="page-title mb-0"><?=e($reference)?></h1><span class="catalog-status catalog-active"><?=e(booking_status_label($order['status']))?></span></div>
         <div class="row g-3">
-            <div class="col-lg-7"><section class="surface"><h2 class="h5 fw-bold mb-3">Laundry items</h2>
+            <div class="col-lg-7"><section class="surface mb-3"><h2 class="h5 fw-bold mb-3">Laundry items</h2>
             <div class="table-responsive"><table class="table align-middle catalog-table mb-0"><thead><tr><th scope="col">Garment / service</th><th scope="col">Qty</th><th scope="col">Rate</th><th scope="col" class="text-end">Amount</th></tr></thead>
             <tbody><?php foreach($lines as $line): ?><tr><th scope="row" class="fw-semibold"><?=e($line['item_name'])?><small class="d-block fw-normal text-secondary"><?=e($line['category_name'].' · '.$line['service_name'])?></small></th><td><?=e($line['quantity'])?></td><td class="text-nowrap">₹<?=e($line['unit_price'])?></td><td class="text-end text-nowrap fw-semibold">₹<?=e($line['line_total'])?></td></tr><?php endforeach; ?></tbody>
-            </table></div><div class="d-flex align-items-center justify-content-between gap-2 mt-3 pt-3 border-top"><span><?=e($order['total_quantity'])?> garments · Total</span><strong class="fs-3">₹<?=e($order['total_amount'])?></strong></div></section></div>
+            </table></div><div class="d-flex align-items-center justify-content-between gap-2 mt-3 pt-3 border-top"><span><?=e($order['total_quantity'])?> garments · Total</span><strong class="fs-3">₹<?=e($order['total_amount'])?></strong></div></section>
+                <?php if ($ready): order_timeline($order,$events,$owner,$payment); if ($owner) order_audit_view($events); endif; ?>
+            </div>
             <div class="col-lg-5"><section class="surface"><h2 class="h5 fw-bold">Pickup details</h2>
                 <?php if ($owner): ?><p class="mb-2"><strong><?=e($order['customer_name'])?></strong><br><?=e($order['customer_phone'])?></p><?php endif; ?>
                 <p class="mb-1"><strong><?=e($order['pickup_date'])?></strong> · <?=e(booking_slots()[$order['pickup_slot']]??$order['pickup_slot'])?></p>
                 <address class="mt-3 mb-3"><strong><?=e($order['pickup_label'])?></strong><br><?=e($order['pickup_address_line'])?><br><?=e($order['pickup_locality'])?>, <?=e($order['pickup_city'])?><br><?=e($order['pickup_state'])?> – <?=e($order['pickup_postal_code'])?><?php if ($order['pickup_landmark']!==''): ?><br>Landmark: <?=e($order['pickup_landmark'])?><?php endif; ?></address>
                 <?php if ($order['notes']!==''): ?><p class="mb-3"><strong>Pickup instructions</strong><br><?=e($order['notes'])?></p><?php endif; ?>
-                <p class="small text-secondary mb-0">This is a requested pickup time, not a confirmed appointment. No payment has been collected.</p>
-            </section></div>
+                <?php if ($order['status']==='placed'): ?><p class="small text-secondary mb-0">Pickup is requested, not yet confirmed.</p><?php endif; ?>
+            </section>
+            <?php if ($ready): ?><div class="mt-3"><?php order_payment_panel($user,$order,$payment); ?></div>
+            <?php else: ?><div class="alert alert-info mt-3"><?=$owner?'Import database/migrations/004_order_management.sql to manage orders and payments.':'Payments and tracking are being prepared.'?></div><?php endif; ?>
+            </div>
         </div>
     </main><?php page_footer();
 }

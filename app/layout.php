@@ -10,7 +10,7 @@ function layout_icon(string $name): string {
     $icons=['home'=>'grid-1x2','orders'=>'bag-check','categories'=>'collection','items'=>'tag','services'=>'water',
         'prices'=>'currency-rupee','address'=>'geo-alt','book'=>'plus-circle','account'=>'person-circle',
         'logout'=>'box-arrow-right','menu'=>'list','close'=>'x-lg','arrow'=>'arrow-up-right','calendar'=>'calendar3',
-        'people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history'];
+        'payment'=>'credit-card','people'=>'people','check'=>'check2-circle','clipboard'=>'clipboard-check','clock'=>'clock-history'];
     return '<i class="bi bi-'.e($icons[$name]??'circle').'" aria-hidden="true"></i>';
 }
 function layout_brand(): void {
@@ -32,6 +32,7 @@ function owner_sidebar(array $user,string $route): void {
                 <p class="owner-nav-label">Operations</p>
                 <?php owner_nav_link('Dashboard','home','admin',[],$route==='admin'); ?>
                 <?php owner_nav_link('Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
+                <?php owner_nav_link('Payment settings','payment','payment-settings',[],$route==='payment-settings'); ?>
             </nav>
             <nav aria-label="Catalogue management">
                 <p class="owner-nav-label">Catalogue</p>
@@ -75,6 +76,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" crossorigin="anonymous">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
 <link rel="stylesheet" href="<?=e(asset('app.css'))?>">
+<link rel="stylesheet" href="<?=e(asset('operations.css'))?>">
 <?php if ($owner || $ownerLogin): ?>
 <link rel="stylesheet" href="<?=e(asset('admin.css'))?>">
 <?php else: ?><link rel="stylesheet" href="<?=e(asset('customer.css'))?>"><?php endif; ?>

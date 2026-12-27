@@ -1,0 +1,46 @@
+/* Phase 4: shared typography and role-specific colors inherited from each portal. */
+.payment-badge{display:inline-flex;align-items:center;max-width:100%;padding:.3rem .6rem;border-radius:6px;font-size:.76rem;font-weight:700;line-height:1.35;white-space:normal;}
+.payment-paid{color:#165239;background:#e1f4e6;}
+.payment-pending{color:#714610;background:#fff0d2;}
+.payment-neutral{color:#4e6157;background:#edf1ee;}
+.payment-filters{display:flex;flex-wrap:wrap;gap:.5rem;}
+.payment-overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.payment-overview-item{padding:14px;display:flex;flex-direction:column;gap:6px;background:#f3f7f3;border-radius:12px;border:1px solid var(--line);text-decoration:none;min-width:0;overflow-wrap:anywhere;}
+.payment-overview-item strong{font-size:clamp(1.15rem,2vw,1.8rem);line-height:1.25;}
+.payment-overview-item:hover strong{text-decoration:underline;}
+.payment-amount{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paper);border-radius:12px;padding:15px;flex-wrap:wrap;}
+.payment-amount strong{font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.035em;overflow-wrap:anywhere;}
+.payment-option{display:flex;align-items:center;gap:12px;padding:13px;margin-bottom:9px;border-radius:12px;border:1px solid var(--line);cursor:pointer;}
+.payment-option:has(input:checked){border-color:var(--green);background:var(--paper);}
+.payment-option>span{flex:1;min-width:0;}
+.payment-option small,.payment-option strong{display:block;}
+.payment-option small{font-size:.78rem;color:#53695f;margin-top:2px;}
+.payment-option>.bi{color:var(--green);font-size:1.25rem;}
+.payment-option .form-check-input{flex:none;float:none;margin:0;}
+.payment-details{margin-bottom:1rem;}
+.payment-details>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 0;}
+.payment-details dt{color:#53695f;font-size:.82rem;font-weight:500;flex-shrink:0;}
+.payment-details dd{font-size:.84rem;font-weight:700;text-align:right;margin:0;overflow-wrap:anywhere;min-width:0;}
+.payment-qr-box{display:flex;align-items:center;flex-direction:column;text-align:center;gap:5px;padding:12px 4px 18px;}
+.payment-qr{display:block;width:min(260px,100%);height:auto;aspect-ratio:1;background:white;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;}
+.payment-qr-box strong{font-size:1.4rem;}.payment-qr-box small{color:#53695f;}
+.order-timeline,.order-audit-list{list-style:none;padding:0;margin:0;}
+.order-timeline li{position:relative;display:flex;align-items:flex-start;gap:12px;min-height:60px;padding-bottom:16px;}
+.order-timeline li:not(:last-child)::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:var(--line);}
+.order-timeline li.timeline-complete:not(:last-child)::before{background:var(--green);}
+.timeline-dot{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e8efeb;color:#65736c;position:relative;}
+.timeline-dot>.bi{font-size:19px;}
+.timeline-dot>span{width:7px;height:7px;border-radius:50%;background:currentColor;}
+.timeline-complete .timeline-dot{background:var(--green);color:white;}
+.timeline-current .timeline-dot{outline:2px solid var(--green);outline-offset:2px;}
+.timeline-cancelled .timeline-dot{background:#fbe8e5;color:#982b22;}
+.timeline-waiting strong{color:#697a70;font-weight:500;}
+.order-timeline li strong,.order-audit-list strong{display:block;padding-top:3px;}
+.order-timeline li small,.order-audit-list small{display:block;color:#5e7065;font-size:.78rem;overflow-wrap:anywhere;}
+.order-timeline li>div{min-width:0;overflow-wrap:anywhere;}
+.order-timeline li:last-child{min-height:0;padding-bottom:0;}
+.order-cancel-box{border-top:1px solid var(--line);padding-top:13px;}
+.order-cancel-box summary{cursor:pointer;}
+.order-audit-list li{padding:.65rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;}
+.order-audit-list li:last-child{border-bottom:0;padding-bottom:0;}
+@media(max-width:767px){.payment-overview-grid{grid-template-columns:1fr}.payment-details dt{flex-shrink:1;}}

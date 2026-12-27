@@ -218,7 +218,7 @@ for route in ("dashboard","addresses","address-edit","price-list","book-pickup",
     html = request(customer,route)
     assert 'class="customer-app"' in html and "/assets/customer.css" in html
     assert 'class="customer-nav"' in html
-    assert "/assets/admin.css" not in html and "Plus+Jakarta+Sans" not in html
+    assert "/assets/admin.css" not in html and "Plus+Jakarta+Sans" in html
     assert 'id="owner-sidebar"' not in html
 guest, _ = client()
 assert 'class="customer-app"' in request(guest,"login")
@@ -227,3 +227,111 @@ admin_login = request(guest,"owner-login")
 assert 'class="owner-auth"' in admin_login and "/assets/admin.css" in admin_login
 assert 'id="owner-sidebar"' not in admin_login
 print("Owner/customer theme separation, admin tables and navigation markup passed.")
+
+# Phase 4: verified payment decisions, server-owned order status and QR snapshots.
+import html as html_lib
+import base64
+def order_detail(browser, oid):
+    return request(browser,f"order-detail&id={oid}")
+def action(browser, oid, name, expected=200, **values):
+    token=csrf(request(browser,"orders"))
+    return request(browser,"order-action",dict(csrf=token,id=oid,action=name,**values),expected)
+def status(browser, oid, current, next_status, **values):
+    return action(browser,oid,"status",current=current,next=next_status,**values)
+def configure_upi(vpa, name, enabled="1"):
+    return request(owner,"payment-settings",dict(csrf=csrf(request(owner,"payment-settings")),upi_enabled=enabled,upi_id=vpa,payee_name=name))
+def make_order(browser, address_id):
+    form=request(browser,"book-pickup")
+    result=request(browser,"book-pickup",booking_data(form,address_id=address_id))
+    assert "Pickup requested successfully" in result
+    return int(re.search(r"LP-(\d+)",result).group(1))
+
+request(customer,"payment-settings",expected=403)
+request(customer,"payment-settings",dict(csrf=csrf(request(customer,"dashboard")),upi_id="forbidden@bank",payee_name="Forbidden",upi_enabled="1"),expected=403)
+assert "Invalid UPI payment details" in configure_upi("not-a-vpa","Test Laundry")
+assert "Select payment method" in order_detail(customer,order_id)
+assert 'value="upi"' not in order_detail(customer,order_id)
+assert "UPI is not available" in action(customer,order_id,"select",method="upi")
+assert "Payment settings saved" in configure_upi("test.laundry@bank","Test Laundry")
+assert 'value="upi"' in order_detail(customer,order_id)
+request(customer,"order-action",dict(id=order_id,action="select",method="upi"),expected=403)
+request(customer,"order-action",expected=405)
+action(other,order_id,"select",expected=404,method="cash")
+action(customer,order_id,"status",expected=403,current="placed",next="confirmed")
+action(owner,order_id,"select",expected=403,method="cash")
+assert "Payment method selected" in action(customer,order_id,"select",method="upi",amount="0.01")
+assert "already selected" in action(customer,order_id,"select",method="cash")
+assert "Wait until the owner confirms" in action(customer,order_id,"submit",utr="123456789012")
+assert "this transition is not allowed" in status(owner,order_id,"placed","processing")
+assert "Order status updated" in status(owner,order_id,"placed","confirmed")
+assert "this transition is not allowed" in status(owner,order_id,"placed","confirmed")
+result=order_detail(customer,order_id)
+assert "Pickup confirmed" in result and 'class="payment-qr"' in result and "₹136.50" in result
+uri=html_lib.unescape(re.search(r'href="(upi://pay\?[^"]+)"',result).group(1))
+query=urllib.parse.parse_qs(urllib.parse.urlsplit(uri).query)
+assert query=={"pa":["test.laundry@bank"],"pn":["Test Laundry"],"am":["136.50"],"cu":["INR"],"tn":[ref]}
+svg=base64.b64decode(re.search(r'src="data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)"',result).group(1)).decode()
+assert 'viewBox="0 0 65 65"' in svg and '<path fill="#000"' in svg
+assert "Payment settings saved" in configure_upi("new.laundry@bank","New Laundry")
+assert "test.laundry@bank" in order_detail(customer,order_id)
+assert "new.laundry@bank" not in order_detail(customer,order_id)
+assert "Enter the 12-digit" in action(customer,order_id,"submit",utr="123")
+assert "Reference submitted" in action(customer,order_id,"submit",utr="123456789012")
+assert "Awaiting verification" in order_detail(customer,order_id)
+assert 'class="payment-qr"' not in order_detail(customer,order_id)
+assert ref in request(owner,"orders&payment=pending")
+action(customer,order_id,"verify",expected=403,method="upi",utr="123456789012",confirm="1")
+assert "cannot be cancelled" in status(owner,order_id,"confirmed","cancelled",reason="Test",confirm="1")
+assert "Only the matching unpaid" in action(owner,order_id,"reset",method="upi",reason="Test",confirm="1")
+assert "Confirm that you received" in action(owner,order_id,"verify",method="upi",utr="123456789012")
+assert "payment details have changed" in action(owner,order_id,"verify",method="upi",utr="111111111111",confirm="1")
+assert "Reference rejected" in action(owner,order_id,"reject",utr="123456789012",reason="Reference not credited")
+assert "Reference not credited" in order_detail(customer,order_id)
+assert "Reference submitted" in action(customer,order_id,"submit",utr="123456789013")
+assert "Payment verified" in action(owner,order_id,"verify",method="upi",utr="123456789013",confirm="1",amount="0.01")
+assert "already verified" in action(owner,order_id,"verify",method="upi",utr="123456789013",confirm="1")
+assert "owner has verified receipt" in order_detail(customer,order_id)
+assert ref in request(owner,"orders&payment=paid")
+assert ref not in request(owner,"orders&payment=pending")
+for old,new in [("confirmed","collected"),("collected","processing"),("processing","ready"),("ready","delivered")]:
+    assert "Order status updated" in status(owner,order_id,old,new)
+assert 'aria-current="step"' in order_detail(customer,order_id) and "Delivered" in order_detail(customer,order_id)
+assert "Activity log" in order_detail(owner,order_id)
+assert "UPI reference rejected" in order_detail(owner,order_id)
+assert "136.50" in request(owner,"admin")
+# A second customer's UPI payment cannot reuse the previously verified reference.
+second=make_order(other,other_address_id)
+second_ref=f"LP-{second:06d}"
+assert "Payment method selected" in action(other,second,"select",method="upi")
+assert "Order status updated" in status(owner,second,"placed","confirmed")
+assert "new.laundry@bank" in order_detail(other,second)
+assert "already assigned" in action(other,second,"submit",utr="123456789013")
+assert "Confirm no payment was received" in action(owner,second,"reset",method="upi",reason="Test")
+assert "Unpaid method reset" in action(owner,second,"reset",method="upi",reason="No funds, requested cash",confirm="1")
+assert "Payment method selected" in action(other,second,"select",method="cash")
+for old,new in [("confirmed","collected"),("collected","processing"),("processing","ready")]:
+    assert "Order status updated" in status(owner,second,old,new)
+assert "Verify the full payment" in status(owner,second,"ready","delivered")
+assert "Confirm that you received" in action(owner,second,"verify",method="cash")
+assert "Payment verified" in action(owner,second,"verify",method="cash",confirm="1")
+assert "Order status updated" in status(owner,second,"ready","delivered")
+assert second_ref in request(owner,"orders&payment=paid")
+assert "No matching payments" in request(owner,"orders&payment=pending")
+assert "436.47" in request(owner,"admin") # 136.50 + 3 × 99.99
+# Cancellation only before collection, only when no verified or pending payment exists.
+cancelled=make_order(other,other_address_id)
+assert "Enter a cancellation reason" in status(owner,cancelled,"placed","cancelled",reason="Unavailable")
+assert "Order status updated" in status(owner,cancelled,"placed","cancelled",reason="Unavailable",confirm="1")
+assert "This order is cancelled" in order_detail(other,cancelled)
+assert "Payment is not required" in action(other,cancelled,"select",method="cash")
+assert "this transition is not allowed" in status(owner,cancelled,"cancelled","confirmed")
+assert f"LP-{cancelled:06d}" not in request(owner,"orders&payment=unpaid")
+# Explicit zero-price orders require no payment and may be delivered normally.
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="0.00",is_active="1"),price_id)
+free_order=make_order(other,other_address_id)
+assert "No charge" in order_detail(other,free_order)
+assert "Payment is not required" in action(other,free_order,"select",method="cash")
+for old,new in [("placed","confirmed"),("confirmed","collected"),("collected","processing"),("processing","ready"),("ready","delivered")]:
+    assert "Order status updated" in status(owner,free_order,old,new)
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="99.99",is_active="1"),price_id)
+print("Phase 4: migrations, roles, CSRF, immutable QR amount/payee, UTR deduplication, manual verification, reset, state transitions, cancellation, free orders and dashboard totals passed.")

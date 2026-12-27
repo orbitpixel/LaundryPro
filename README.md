@@ -1,4 +1,4 @@
-# LaundryPro — Phase 3
+# LaundryPro — Phase 4
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -19,7 +19,7 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Customers can view the current active price list. No rates are visible before the owner configures them.
 - New installations import Phase 1 schema and then the Phase 2 migration. Existing installations import ONLY the Phase 2 migration. The optional starter catalogue installs category, garment and service names, never prices.
 
-## Role-specific interface refresh (before Phase 4)
+## Role-specific interface refresh
 
 - Owner portal uses a separate forest-green/lime theme, Plus Jakarta Sans typography, a responsive sidebar, a real-data dashboard and catalogue/order tables. The design is original to LaundryPro and draws on the supplied visual reference, not its template code or sample revenue.
 - Customer portal retains its teal palette and uses a single-column, 480px maximum mobile shell on every viewport, with persistent navigation for Home, Prices, Book, Orders and Addresses. Customers can still use all existing forms and workflows on desktop.
@@ -32,9 +32,31 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Server validates exact decimal prices, active catalogue entries, quantity range and ownership of the selected address inside a transaction.
 - A 30-minute server-side quote detects price/catalogue changes; submitting the same booking token twice returns the existing order instead of creating duplicates.
 - Preferred pickup date from tomorrow through 30 days and one of three initial time windows (9 AM–12 PM, 12 PM–3 PM, 3 PM–6 PM), in the configured business timezone.
-- Customer order history and owner read-only pickup request list/detail. New orders start as pickup requests, not confirmed appointments.
+- Customer order history and owner pickup request list/detail. New orders start as pickup requests, not confirmed appointments.
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
-- Payments, order status updates, confirmation, owner-configurable pickup slots/capacity, invoices and PWA remain for future phases.
+- Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
+
+## Phase 4 — Order management and payments
+
+- Order status: pickup requested → confirmed → collected → processing → ready for delivery → delivered. Only the owner can advance the next valid status; the customer sees the timestamped timeline when opening or refreshing the order. A pickup may be cancelled before collection only if no payment is pending or verified, with a reason and owner confirmation.
+- Customers select cash or UPI after submitting an order. Payments become payable after confirmation. Cash is verified by the owner after receiving the full amount.
+- Owner → Payment settings enables UPI using the business's actual receiving UPI ID and payee name. No UPI details are preconfigured. The local QR is generated from the order's immutable INR total and stored recipient details; the same-phone UPI link is also available when the device supports it.
+- The customer submits the 12-digit bank transaction reference (RRN). This moves payment to **Awaiting verification**, not Paid. The owner checks the correct recipient, exact amount, reference and actual successful bank credit in their banking/UPI app, then marks it paid or rejects the reference with a reason. A rejected reference can be corrected; pending and paid references cannot be reused on another order.
+- Order state and payment actions are transactional, CSRF-protected, account-scoped, and recorded in an owner activity log. Delivery requires a verified full payment (or a zero-price order).
+- Owner may reset an unpaid payment selection only after confirming that no cash or bank credit was received and contacting the customer not to use an earlier QR. Existing UPI selections retain their payee snapshot when settings are changed; disabling UPI prevents additional selections, not payments to already issued recipient details.
+- Owner dashboard displays verified receipts, outstanding order amounts and pending UPI references; payment filters are available in Pickup requests. All values come from stored data.
+- No bank/payment gateway integration, webhook, automatic bank verification, refund, split/partial payment, receipt or invoice generation. Never assume a QR or customer reference proves payment. If money has been sent but an order needs cancellation, resolve that with the customer and bank first; do not reset or cancel an order to stand in for a refund.
+
+### Upgrade an existing Phase 3 installation on XAMPP
+
+1. Back up your existing database using phpMyAdmin Export.
+2. Pull the merged Phase 4 code. Keep your existing database, admin account, customer data and local configuration.
+3. In phpMyAdmin, select your existing `laundrypro` database. Import **only** `database/migrations/004_order_management.sql`. It adds three tables without changing or deleting any existing orders, users, prices or addresses. Existing chargeable orders are unpaid until a payment method is selected; no old order is treated as paid.
+4. Log in as owner and navigate to **Payment settings**. Enter your real receiving UPI ID and name, enable UPI and save. Leave UPI disabled if you only want cash.
+5. Open a customer booking, choose cash or UPI, confirm it as owner and verify the payment using the appropriate bank/cash evidence. Test a QR in your own UPI app (without approving a transfer) to confirm correct recipient and amount before using it with customers.
+6. For a fresh database, import schema.sql, 002_catalog.sql, optional starter_catalog.sql, 003_bookings.sql, then 004_order_management.sql in that order.
+
+The QR is generated locally in PHP without Composer, image extensions or an external QR service. Phone and bank-app compatibility must be tested on the target devices. The test-only independent QR encoder is installed in CI, not in the actual app.
 
 ## Upgrade an existing Phase 2 installation
 
@@ -44,7 +66,7 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 4. As the owner, configure at least one active item/service price. As a customer, save an address and select Book pickup. Choose quantities, pickup date/time and submit. Owner → Pickup requests displays the created order.
 5. Fresh installs run `database/schema.sql`, `database/migrations/002_catalog.sql`, optional `database/starter_catalog.sql`, then `database/migrations/003_bookings.sql`.
 
-This phase assumes per-garment pricing with no extra fees, taxes or discounts. The submitted total is the sum of selected quantity × active unit prices. A requested pickup does not establish availability or guarantee collection. No payment is collected in Phase 3.
+This phase assumes per-garment pricing with no extra fees, taxes or discounts. The submitted total is the sum of selected quantity × active unit prices. A requested pickup does not establish availability or guarantee collection. Phase 3 created orders without collecting payment; Phase 4 adds manual payment verification.
 
 ## Upgrade an existing Phase 1 installation (XAMPP)
 
@@ -63,7 +85,7 @@ The migration is additive and uses CREATE TABLE IF NOT EXISTS, but MySQL DDL aut
 
 1. Install PHP 8.2+ with PDO MySQL enabled, and MySQL 8.0+. Some XAMPP releases bundle MariaDB rather than MySQL; for this project's tested-target schema use a separate MySQL 8 server if necessary.
 2. Extract this project into a folder such as `C:\projects\LaundryPro`. Keep everything outside the Apache public document root except `public/`.
-3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once, then import `database/migrations/002_catalog.sql`. Optionally import `database/starter_catalog.sql`, then import `database/migrations/003_bookings.sql`. Do not import the Phase 1 schema over an existing populated schema.
+3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once, then import `database/migrations/002_catalog.sql`. Optionally import `database/starter_catalog.sql`, then import `database/migrations/003_bookings.sql` and `database/migrations/004_order_management.sql`. Do not import the Phase 1 schema over an existing populated schema.
 4. Create a dedicated MySQL account with privileges SELECT, INSERT, UPDATE, DELETE on laundrypro.*. Import the schema separately using a database administrator. Never use a database root account for the deployed application.
 5. Copy `config.example.php` to `config.local.php`. Set the host, port, database name, username and password. Set `secure_cookies` to false **only for local HTTP testing**, and leave `base_path` empty when served at a domain root. Alternatively, use environment variables LP_DB_HOST, LP_DB_PORT, LP_DB_NAME, LP_DB_USER, LP_DB_PASSWORD, LP_BASE_PATH, LP_SECURE_COOKIES, LP_TIMEZONE. Do not commit config.local.php or .env.
 6. From the project folder, create the owner using the CLI; supply the chosen password via standard input, not a command-line argument:
@@ -103,9 +125,10 @@ config.example.php   Non-secret example configuration
 
 ## Test plan
 
-Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
+Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers, independent QR matrix verification and browser smoke tests. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
 
 ## Next phases
 
-1. Order status transitions, cash payment and UPI QR (owner-defined UPI ID, QR display, optional customer UTR reference and owner verification; never treat QR display as confirmed payment).
-2. Reporting, invoices, privacy/recovery controls and PWA.
+1. Invoices and receipts.
+2. Reports and analytics.
+3. Notifications, PWA, privacy/recovery controls and production deployment.

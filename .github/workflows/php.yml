@@ -39,6 +39,11 @@ jobs:
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
       - name: Unit checks
         run: php tests/unit.php
+      - name: QR reference verification
+        run: |
+          python3 -m venv /tmp/laundrypro-qr-tests
+          /tmp/laundrypro-qr-tests/bin/pip install qrcode==8.2
+          /tmp/laundrypro-qr-tests/bin/python tests/qr-reference.py
       - name: Prepare database
         run: |
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/schema.sql
@@ -46,6 +51,9 @@ jobs:
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/002_catalog.sql
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/starter_catalog.sql
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/003_bookings.sql
+          mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/004_order_management.sql
+          # Ensure the additive migration can be applied again without resetting data.
+          mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/004_order_management.sql
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@1.62.1
