@@ -101,7 +101,7 @@ function catalog_form(array $user,string $section,?int $id,array $values,array $
 function catalog_customer_view(array $user,array $rows): void {
     page_header('Laundry price list',$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
-    <h1 class="page-title">Laundry price list</h1><p class="text-secondary mb-4">Current rates per item, set by your laundry owner.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><h1 class="page-title">Laundry price list</h1><p class="text-secondary mb-0">Current rates per item, set by your laundry owner.</p></div><?php if ($rows): ?><a class="btn btn-primary" href="<?=e(url('book-pickup'))?>">Book pickup</a><?php endif; ?></div>
     <?php if (!$rows): ?><section class="surface empty-state text-center"><h2 class="h5">No rates available yet</h2><p class="text-secondary mb-0">Please check again once the owner has published prices.</p></section><?php else:
     $grouped=[]; foreach ($rows as $row) $grouped[$row['category_name']][]=$row;
     foreach ($grouped as $category=>$rates): ?>

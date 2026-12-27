@@ -44,3 +44,13 @@ a:hover{color:var(--deep);}
 .form-select{min-height:48px;border-color:#b9cbc3;border-radius:10px;}
 .form-select:focus{border-color:var(--green);box-shadow:0 0 0 .2rem #096b5c26;}
 @media(max-width:575px){.catalog-tabs .btn{flex:1 1 calc(50% - .5rem)}.catalog-table th,.catalog-table td{padding:.65rem .4rem;}.catalog-table .btn{min-height:40px;}}
+.booking-rate{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 0;border-bottom:1px solid var(--line);}
+.booking-rate:last-child{border-bottom:0;padding-bottom:0;}
+.booking-rate-info{min-width:0;overflow-wrap:anywhere;}
+.booking-quantity{display:flex;align-items:center;gap:.35rem;flex-shrink:0;}
+.booking-quantity .btn{width:40px;min-height:44px;padding:0;font-size:1.2rem;}
+.booking-quantity .btn[hidden]{display:none;}
+.booking-qty{width:64px;padding:.35rem .4rem;text-align:center;}
+.booking-total{color:var(--ink);}
+@media(min-width:992px){.booking-summary{position:sticky;top:1rem;}}
+@media(max-width:575px){.booking-rate{gap:.5rem}.booking-quantity{gap:.2rem}.booking-quantity .btn{width:36px}.booking-qty{width:52px}.booking-rate-info{font-size:.9rem}}
