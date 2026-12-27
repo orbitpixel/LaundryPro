@@ -43,6 +43,8 @@ jobs:
         run: |
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/schema.sql
           printf '%s\n' 'test-password-123' | php bin/create-owner.php 'Test Owner' '9876543212'
+          mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/002_catalog.sql
+          mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/starter_catalog.sql
       - name: Integration checks
         run: |
           php -S 127.0.0.1:8000 -t public > /tmp/laundrypro-server.log 2>&1 &

@@ -4,6 +4,8 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 require dirname(__DIR__) . '/app/auth.php';
 require dirname(__DIR__) . '/app/addresses.php';
 require dirname(__DIR__) . '/app/views.php';
+require dirname(__DIR__) . '/app/catalog.php';
+require dirname(__DIR__) . '/app/catalog_views.php';
 
 try {
     start_web_session();
@@ -99,6 +101,43 @@ try {
         if (!$id || !address_delete($id,(int)$user['id'])) { http_response_code(404); exit('Address not found.'); }
         flash('Address deleted.');
         redirect('addresses');
+    } elseif ($route === 'catalog' || $route === 'catalog-edit') {
+        $user = require_role('owner');
+        $section = $_GET['section'] ?? 'categories';
+        if (!is_string($section) || !isset(catalog_definitions()[$section])) {
+            http_response_code(404); exit('Catalogue section not found.');
+        }
+        if (!catalog_ready()) {
+            catalog_migration_view($user);
+        } elseif ($route === 'catalog') {
+            if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+            catalog_owner_view($user,$section,catalog_list($section));
+        } else {
+            $raw = $_GET['id'] ?? null;
+            $id = $raw === null ? null : (is_string($raw) ? catalog_id($raw) : null);
+            $existing = $id !== null ? catalog_get($section,$id) : null;
+            if ($raw !== null && !$existing) { http_response_code(404); exit('Catalogue entry not found.'); }
+            $values = $existing ?? [];
+            if ($post) {
+                [$values,$errors] = catalog_values($section,$existing);
+                if (!$errors) {
+                    try {
+                        catalog_save($section,$id,$values);
+                        flash($id === null ? 'Catalogue entry added.' : 'Catalogue entry updated.');
+                        redirect('catalog',['section'=>$section]);
+                    } catch (PDOException $ex) {
+                        if ($ex->getCode() !== '23000') throw $ex;
+                        $errors[] = 'This entry already exists or a related record has changed. Check the catalogue and try again.';
+                    }
+                }
+            }
+            catalog_form($user,$section,$id,$values,$errors);
+        }
+    } elseif ($route === 'price-list') {
+        $user = require_role('customer');
+        if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+        if (!catalog_ready()) catalog_migration_view($user);
+        else catalog_customer_view($user,catalog_customer_prices());
     } elseif ($route === 'admin') {
         $user = require_role('owner');
         $customers = (int)db()->query("SELECT COUNT(*) FROM users WHERE role='customer'")->fetchColumn();
