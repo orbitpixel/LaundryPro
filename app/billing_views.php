@@ -27,6 +27,19 @@ function billing_settings_view(array $user,array $values,array $errors): void {
                 <button class="btn btn-primary" type="submit">Save business details</button>
             </form>
         </section>
+        <section class="surface form-surface mt-3">
+            <h2 class="h5 mb-2">Invoice numbering</h2>
+            <p class="text-secondary small">Set the prefix for invoices issued from now on. Existing invoice numbers, order references and receipt numbers stay unchanged.</p>
+            <?php if (!billing_invoice_prefix_ready()): ?><p class="text-secondary mb-0">Import <code>database/migrations/008_invoice_prefix.sql</code> to customize the invoice prefix. Current prefix: <strong><?=e(BILLING_DEFAULT_INVOICE_PREFIX)?></strong>.</p>
+            <?php else: $prefix=billing_invoice_prefix(); ?>
+                <form method="post" action="<?=e(url('invoice-prefix-settings'))?>"><?=csrf_input()?>
+                    <div class="mb-3"><label class="form-label" for="invoice_prefix">Invoice prefix</label><input class="form-control" id="invoice_prefix" name="invoice_prefix" maxlength="<?=BILLING_MAX_INVOICE_PREFIX+1?>" required autocomplete="off" value="<?=e($prefix)?>" aria-describedby="invoice-prefix-help"><small class="text-secondary" id="invoice-prefix-help">Up to 24 letters, digits and hyphens, e.g. RL or RL-2026. Letters are converted to uppercase.</small></div>
+                    <p class="mb-3">Example format: <strong data-invoice-prefix-example><?=e(billing_number('invoice',1,$prefix))?></strong></p>
+                    <button class="btn btn-primary" type="submit">Save invoice prefix</button>
+                    <small class="d-block text-secondary mt-2">The numeric part follows the existing order ID and does not restart when the prefix changes.</small>
+                </form>
+            <?php endif; ?>
+        </section>
     </main><?php page_footer();
 }
 function billing_doc_url(int $id,string $type): string {

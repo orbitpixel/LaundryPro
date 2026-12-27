@@ -267,6 +267,17 @@ async function checkOverflow(page,label) {
         await owner.screenshot({path:path.join(out,'admin-customer-details.png'),fullPage:true});
         await owner.setViewportSize({width:390,height:844});
         await checkOverflow(owner,'Customer administration mobile');
-        console.log('Browser checks: customer administration, owner profile, account UI, booking, payments, billing, reports, notifications, and PWA passed.');
+        // Invoice numbering preview and owner settings save.
+        await owner.goto(base+'billing-settings',{waitUntil:'domcontentloaded'});
+        await owner.locator('#invoice_prefix').fill('web-test-');
+        assert.equal(await owner.locator('[data-invoice-prefix-example]').textContent(),'WEB-TEST-000001');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Save invoice prefix'}).click()]);
+        assert.equal(await owner.locator('#invoice_prefix').inputValue(),'WEB-TEST');
+        assert.equal(await owner.locator('[data-invoice-prefix-example]').textContent(),'WEB-TEST-000001');
+        await checkOverflow(owner,'Invoice prefix settings mobile');
+        await owner.screenshot({path:path.join(out,'admin-invoice-prefix.png'),fullPage:true});
+        await owner.locator('#invoice_prefix').fill('INV-LP');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Save invoice prefix'}).click()]);
+        console.log('Browser checks: invoice prefix configuration, account administration, booking, payments, billing, reports, notifications and PWA passed.');
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

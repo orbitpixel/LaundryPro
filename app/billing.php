@@ -10,9 +10,46 @@ function billing_ready(): bool {
     }
     return $ready;
 }
-function billing_number(string $type,int $orderId): string {
+const BILLING_DEFAULT_INVOICE_PREFIX='INV-LP';
+const BILLING_MAX_INVOICE_PREFIX=24;
+
+function billing_prefix_normalize(string $value): ?string {
+    $prefix=strtoupper(trim($value));
+    // A single optional trailing hyphen is convenient when entering a prefix.
+    if (str_ends_with($prefix,'-')) $prefix=substr($prefix,0,-1);
+    if (strlen($prefix)>BILLING_MAX_INVOICE_PREFIX||!preg_match('/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/D',$prefix)) return null;
+    return $prefix;
+}
+function billing_invoice_prefix_ready(): bool {
+    static $ready=null;
+    if ($ready===null) {
+        $ready=(bool)db()->query("SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema=DATABASE() AND table_name='laundry_invoice_number_settings'")->fetchColumn();
+    }
+    return $ready;
+}
+function billing_invoice_prefix(?PDO $pdo=null,bool $lock=false): string {
+    if (!billing_invoice_prefix_ready()) return BILLING_DEFAULT_INVOICE_PREFIX;
+    $pdo=$pdo??db();
+    $row=$pdo->query('SELECT invoice_prefix FROM laundry_invoice_number_settings WHERE id=1'.($lock?' FOR UPDATE':''))->fetchColumn();
+    if ($row===false) return BILLING_DEFAULT_INVOICE_PREFIX;
+    $prefix=billing_prefix_normalize((string)$row);
+    if ($prefix===null||$prefix!==$row) throw new LogicException('Invalid stored invoice prefix.');
+    return $prefix;
+}
+function billing_save_invoice_prefix(int $ownerId,string $prefix): void {
+    $normalized=billing_prefix_normalize($prefix);
+    if ($normalized===null||$normalized!==$prefix) throw new DomainException('Enter a valid invoice prefix.');
+    if (!billing_invoice_prefix_ready()) throw new DomainException('Import the invoice prefix migration first.');
+    db()->prepare('INSERT INTO laundry_invoice_number_settings(id,invoice_prefix,updated_by) VALUES(1,?,?)
+        ON DUPLICATE KEY UPDATE invoice_prefix=VALUES(invoice_prefix),updated_by=VALUES(updated_by)')
+        ->execute([$prefix,$ownerId]);
+}
+function billing_number(string $type,int $orderId,string $invoicePrefix=BILLING_DEFAULT_INVOICE_PREFIX): string {
     if ($orderId<1||!in_array($type,['invoice','receipt'],true)) throw new InvalidArgumentException('Invalid document reference.');
-    return ($type==='invoice'?'INV-':'RCP-').booking_reference($orderId);
+    if ($type==='receipt') return 'RCP-'.booking_reference($orderId);
+    if (billing_prefix_normalize($invoicePrefix)!==$invoicePrefix) throw new InvalidArgumentException('Invalid invoice prefix.');
+    return $invoicePrefix.'-'.str_pad((string)$orderId,6,'0',STR_PAD_LEFT);
 }
 function billing_invoice_eligible(string $status): bool {
     return in_array($status,['confirmed','collected','processing','ready','delivered'],true);
@@ -117,7 +154,7 @@ function billing_issue_locked(PDO $pdo,array $order,int $actor,bool $strict=fals
             if ($strict) throw new DomainException('Save your business details before issuing documents.');
             return [false,false];
         }
-        $number=billing_number('invoice',$id);
+        $number=billing_number('invoice',$id,billing_invoice_prefix($pdo,true));
         $snapshot=billing_snapshot($pdo,$order);
         $pdo->prepare('INSERT INTO laundry_invoices
             (order_id,invoice_number,issued_at,issued_by,business_name,business_address,business_phone,business_email,order_snapshot,amount)
