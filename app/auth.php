@@ -8,17 +8,43 @@ function current_user(): ?array {
     $loaded = true;
     if (!isset($_SESSION['user_id'])) restore_device();
     if (!isset($_SESSION['user_id'])) return null;
-    $stmt = db()->prepare('SELECT id, name, phone, role FROM users WHERE id = ?');
+    $stmt = db()->prepare(account_select('u.id,u.name,u.phone,u.role').' WHERE u.id=?');
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch() ?: null;
+    if (!$user||$user['account_state']!=='active'||(string)$user['session_version']!==(string)($_SESSION['auth_version']??'0')) {
+        // A disabled, deleted, or modified account cannot use a stale session.
+        revoke_device();
+        $_SESSION=[];
+        session_regenerate_id(true);
+        $user=null;
+    }
     return $user;
 }
-function sign_in(array $user, bool $remember): void {
-    session_regenerate_id(true);
-    $_SESSION = ['user_id'=>(int)$user['id'], 'last_seen'=>time()];
-    revoke_device();
-    // Long-lived sign-in is deliberately customer-only.
-    if ($remember && $user['role'] === 'customer') issue_device((int)$user['id']);
+function sign_in(array $user, bool $remember): bool {
+    $pdo=db();
+    $pdo->beginTransaction();
+    try {
+        // Serialize remembered-device issuance with owner disable/phone changes.
+        $stmt=$pdo->prepare('SELECT id,role,phone,password_hash FROM users WHERE id=? FOR UPDATE');
+        $stmt->execute([$user['id']]);$current=$stmt->fetch();
+        $access=$current?account_access($pdo,(int)$current['id']):null;
+        if (!$current||$current['role']!==$user['role']||$access['state']!=='active'
+            ||(string)$access['session_version']!==(string)($user['session_version']??'0')
+            ||(isset($user['phone'])&&$user['phone']!==$current['phone'])
+            ||(isset($user['password_hash'])&&$user['password_hash']!==$current['password_hash'])) {
+            $pdo->rollBack();return false;
+        }
+        session_regenerate_id(true);
+        $_SESSION = ['user_id'=>(int)$user['id'], 'last_seen'=>time(),'auth_version'=>(string)$access['session_version']];
+        revoke_device();
+        if ($remember && $user['role'] === 'customer') issue_device((int)$user['id']);
+        $pdo->commit();
+        return true;
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $_SESSION=[];
+        throw $ex;
+    }
 }
 function issue_device(int $userId): void {
     $selector = bin2hex(random_bytes(12));
@@ -47,12 +73,22 @@ function restore_device(): void {
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $stmt = $pdo->prepare("SELECT d.user_id,d.validator_hash FROM remembered_devices d JOIN users u ON u.id=d.user_id WHERE d.selector=? AND d.expires_at>UTC_TIMESTAMP() AND u.role='customer' FOR UPDATE");
-        $stmt->execute([$parts[0]]);
-        $row = $stmt->fetch();
-        if (!$row || !hash_equals($row['validator_hash'],hash('sha256',$parts[1]))) {
+        $stmt=$pdo->prepare('SELECT user_id FROM remembered_devices WHERE selector=?');
+        $stmt->execute([$parts[0]]);$id=$stmt->fetchColumn();
+        $row=null;$access=null;
+        if ($id) {
+            $stmt=$pdo->prepare("SELECT id FROM users WHERE id=? AND role='customer' FOR UPDATE");
+            $stmt->execute([$id]);
+            if ($stmt->fetchColumn()) {
+                $access=account_access($pdo,(int)$id);
+                $stmt=$pdo->prepare('SELECT user_id,validator_hash FROM remembered_devices WHERE selector=? AND user_id=? AND expires_at>UTC_TIMESTAMP() FOR UPDATE');
+                $stmt->execute([$parts[0],$id]);$row=$stmt->fetch();
+            }
+        }
+        if (!$row||$access['state']!=='active'||!hash_equals($row['validator_hash'],hash('sha256',$parts[1]))) {
             $pdo->commit();
             setcookie('laundrypro_device','',cookie_options(time()-3600));
+            unset($_COOKIE['laundrypro_device']);
             return;
         }
         $validator = bin2hex(random_bytes(32));
@@ -64,7 +100,7 @@ function restore_device(): void {
         $expiry = (int)$stmt->fetchColumn();
         $pdo->commit();
         session_regenerate_id(true);
-        $_SESSION = ['user_id'=>(int)$row['user_id'],'last_seen'=>time()];
+        $_SESSION = ['user_id'=>(int)$row['user_id'],'last_seen'=>time(),'auth_version'=>(string)$access['session_version']];
         $newCookie = $parts[0].':'.$validator;
         setcookie('laundrypro_device',$newCookie,cookie_options($expiry));
         $_COOKIE['laundrypro_device'] = $newCookie;

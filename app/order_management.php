@@ -113,6 +113,7 @@ function order_action(array $user,int $orderId,string $action,array $input): str
     if (!in_array($action,$allowed,true)) throw new DomainException('This action is not available for your account.');
     $pdo=db();$pdo->beginTransaction();
     try {
+        if (!$owner) customer_require_active_locked($pdo,$actor);
         $stmt=$pdo->prepare('SELECT * FROM laundry_orders WHERE id=?'.($owner?'':' AND user_id=?').' FOR UPDATE');
         $stmt->execute($owner?[$orderId]:[$orderId,$actor]);
         $order=$stmt->fetch();

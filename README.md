@@ -36,6 +36,15 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
 
+## Owner profile and customer administration
+
+- **My profile** lets the existing owner change their display name; their sign-in number and single-owner role are unchanged. The **Business details** page continues to manage the trading name and shop/billing address.
+- **Customers** in the owner sidebar supports paginated name/phone search, active/disabled/archived filters, customer name/mobile editing and managing saved pickup addresses (add, edit and delete). Changing the mobile number revokes existing sessions and remembered devices. Password changes and additional admin accounts are not included.
+- The owner can disable and re-enable customer accounts. Disabled or archived users cannot sign in, restore a remembered device, or continue an existing authenticated session after access changes. Re-enabled/restored customers must sign in again.
+- A confirmed **Delete customer** action permanently removes an account with no order history, including its saved addresses and remembered tokens. For accounts with order history, the same action archives the account instead. It retains order/payment/billing history and the registered phone number. Archived customers can explicitly be restored.
+- All customer mutations are owner-only, CSRF-protected, account-scoped and transactional. The owner account cannot be edited, disabled or deleted through customer management. Previously booked address and billing snapshots remain intact.
+- Import **only** `database/migrations/007_customer_management.sql` into the existing database after pulling this update. It creates an additive customer access table, is safe to re-run, and existing customers stay active. The new management routes show a setup message until this migration is applied.
+
 ## Business branding
 
 - Owner → **Business details** → Business / trading name controls the name displayed in both portals, login/registration, page titles, the customer install card, browser alert titles and the public PWA manifest. Before a name is saved, LaundryPro is the default. The header mark uses the first letter or number of the configured name. The existing app icon and colours remain unchanged.

@@ -79,16 +79,18 @@ function addresses_view(array $user,array $addresses): void {
 </article></div><?php endforeach; ?>
 </div></main><?php page_footer();
 }
-function address_form(array $user,?int $id,array $values,array $errors): void {
+function address_form(array $user,?int $id,array $values,array $errors,?array $customer=null): void {
     $title = $id===null?'Add pickup address':'Edit pickup address';
+    $back=$customer?url('customer-edit',['id'=>$customer['id']]):url('addresses');
+    $action=$customer?url('customer-address-edit',['id'=>$customer['id']]+($id===null?[]:['address_id'=>$id])):url('address-edit',$id===null?[]:['id'=>$id]);
     page_header($title,$user);
-    ?><main id="main" class="container app-width py-4 py-lg-5"><a class="back-link" href="<?=e(url('addresses'))?>">← Saved addresses</a><h1 class="page-title mt-3"><?=e($title)?></h1>
+    ?><main id="main" class="container app-width py-4 py-lg-5"><a class="back-link" href="<?=e($back)?>">← <?=$customer?'Manage customer':'Saved addresses'?></a><h1 class="page-title mt-3"><?=e($title)?></h1><?php if ($customer): ?><p class="text-secondary"><?=e($customer['name'])?> · <?=e($customer['phone'])?></p><?php endif; ?>
 <div class="surface form-surface mt-4"><?php errors_view($errors); ?>
-<form method="post" action="<?=e(url('address-edit',$id===null?[]:['id'=>$id]))?>"><?=csrf_input()?>
+<form method="post" action="<?=e($action)?>"><?=csrf_input()?>
 <div class="row g-3">
 <?php foreach (['label'=>['Address name','Home or Work',40,'off'], 'address_line'=>['Flat / house / street','Flat number, building and street',200,'address-line1'], 'locality'=>['Locality','Area or neighbourhood',100,'address-line2'], 'city'=>['City','Pune',80,'address-level2'], 'state'=>['State','Maharashtra',80,'address-level1'], 'postal_code'=>['PIN code','411001',6,'postal-code'], 'landmark'=>['Landmark (optional)','Nearby landmark',120,'off']] as $key=>$f): ?>
 <div class="<?=$key==='city'||$key==='state'||$key==='postal_code'?'col-sm-6':'col-12'?>"><label for="<?=e($key)?>" class="form-label"><?=e($f[0])?></label><input class="form-control" id="<?=e($key)?>" name="<?=e($key)?>" maxlength="<?=$f[2]?>" autocomplete="<?=e($f[3])?>" placeholder="<?=e($f[1])?>" value="<?=e($values[$key]??'')?>" <?=$key==='landmark'?'':'required'?> <?=$key==='postal_code'?'inputmode="numeric" pattern="[1-9][0-9]{5}"':''?>></div>
 <?php endforeach; ?></div>
-<div class="d-flex gap-2 mt-4 flex-wrap"><button class="btn btn-primary" type="submit">Save address</button><a class="btn btn-outline-secondary" href="<?=e(url('addresses'))?>">Cancel</a></div></form></div></main><?php page_footer();
+<div class="d-flex gap-2 mt-4 flex-wrap"><button class="btn btn-primary" type="submit">Save address</button><a class="btn btn-outline-secondary" href="<?=e($back)?>">Cancel</a></div></form></div></main><?php page_footer();
 }
 require_once __DIR__ . '/owner_dashboard.php';

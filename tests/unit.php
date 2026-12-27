@@ -134,3 +134,8 @@ $brandManifest=app_manifest('Pune & Sons <Laundry>');
 check($brandManifest['name']==='Pune & Sons <Laundry>'&&$brandManifest['short_name']===$brandManifest['name'],'Manifest uses full trading name');
 check($brandManifest['id']==='./'&&$brandManifest['scope']==='./','Rename retains PWA identity');
 echo "Branding and manifest checks passed.\n";
+
+require dirname(__DIR__) . '/app/accounts.php';
+check(account_name_valid('Atul Bhalerao')&&account_name_valid('धुलाई'),'Valid profile names');
+foreach (['',str_repeat('x',101),"Bad\nName"] as $badName) check(!account_name_valid($badName),'Reject malformed profile names');
+echo "Customer account profile validation passed.\n";

@@ -108,6 +108,7 @@ function booking_create(int $userId,string $token,array $values,array $quote): i
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        customer_require_active_locked($pdo,$userId);
         // Serialize against concurrent price edits and address deletion.
         $stmt = $pdo->prepare('SELECT * FROM addresses WHERE id=? AND user_id=? FOR UPDATE');
         $stmt->execute([$values['address_id'],$userId]);
