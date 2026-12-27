@@ -335,3 +335,127 @@ for old,new in [("placed","confirmed"),("confirmed","collected"),("collected","p
     assert "Order status updated" in status(owner,free_order,old,new)
 assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="99.99",is_active="1"),price_id)
 print("Phase 4: migrations, roles, CSRF, immutable QR amount/payee, UTR deduplication, manual verification, reset, state transitions, cancellation, free orders and dashboard totals passed.")
+
+# Phase 5: upgrade an existing Phase 4 test dataset, without resetting any orders or payments.
+import os
+import subprocess
+from pathlib import Path
+
+def test_db_sql(sql=None, migration=False):
+    # This migration harness is deliberately restricted to the disposable CI database.
+    assert os.environ.get("LP_DB_NAME")=="laundrypro_test", "Do not run this harness on a live database"
+    env=os.environ.copy()
+    env["MYSQL_PWD"]=env["LP_DB_PASSWORD"]
+    args=["mysql","-h",env["LP_DB_HOST"],"-P",env.get("LP_DB_PORT","3306"),"-u",env["LP_DB_USER"],"--batch","--skip-column-names",env["LP_DB_NAME"]]
+    if migration:
+        script=Path(__file__).resolve().parent.parent/"database/migrations/005_billing.sql"
+        subprocess.run(args,input=script.read_bytes(),env=env,check=True)
+    else:
+        return subprocess.check_output(args+["-e",sql],env=env,text=True).strip()
+
+upgrade=os.environ.get("LP_TEST_APPLY_BILLING_MIGRATION")=="1"
+if upgrade:
+    request(owner,"billing-settings",expected=503)
+    old_counts="SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM addresses),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_order_events)"
+    before=test_db_sql(old_counts)
+    test_db_sql(migration=True)
+    test_db_sql(migration=True)
+    assert before==test_db_sql(old_counts),"Additive billing migration modified earlier data"
+    assert "136.50" in order_detail(customer,order_id)
+
+def billing_settings_post(name="Test Laundry & Care",address="10 Laundry Road\nPune, Maharashtra 411001",phone="+91 98765 43212",email="billing@example.com"):
+    return request(owner,"billing-settings",dict(csrf=csrf(request(owner,"billing-settings")),business_name=name,business_address=address,business_phone=phone,business_email=email))
+
+def issue(browser, oid, expected=200):
+    return request(browser,"billing-issue",dict(csrf=csrf(request(browser,"orders")),id=oid),expected)
+
+def document(browser, oid, doc_type, expected=200):
+    return request(browser,f"billing-document&id={oid}&type={doc_type}",expected=expected)
+
+def paper(html):
+    return re.search(r'<article class="billing-paper".*?</article>',html,re.S).group(0)
+
+request(customer,"billing-settings",expected=403)
+request(customer,"billing-documents",expected=403)
+request(customer,"billing-issue",dict(csrf=csrf(request(customer,"orders")),id=order_id),expected=403)
+request(owner,"billing-issue",expected=405)
+request(owner,"billing-issue",dict(id=order_id),expected=403)
+request(owner,"billing-issue",dict(csrf=csrf(request(owner,"orders")),id="999999999"),expected=404)
+assert "Save your business details" in issue(owner,order_id)
+document(customer,order_id,"invoice",404)
+document(customer,order_id,"receipt",404)
+assert "Enter a business name" in billing_settings_post(name="",phone="invalid")
+assert "Enter a valid business email" in billing_settings_post(email="invalid")
+assert "Business details saved" in billing_settings_post()
+assert "Needs issuance" in request(owner,"billing-documents&filter=missing")
+assert "Invoice and receipt issued" in issue(owner,order_id)
+invoice_number=f"INV-LP-{order_id:06d}"
+receipt_number=f"RCP-LP-{order_id:06d}"
+invoice=paper(document(customer,order_id,"invoice"))
+receipt=paper(document(customer,order_id,"receipt"))
+assert invoice_number in invoice and "136.50" in invoice and "Test garment" in invoice and "45.50" in invoice
+assert "42 Pickup Avenue" in invoice and "Test Customer" in invoice and "Test Laundry &amp; Care" in invoice
+assert "99.99" not in invoice and "10 New Road" not in invoice
+assert "Service invoice" in invoice and "not a GST tax invoice" in invoice
+assert receipt_number in receipt and invoice_number in receipt and "136.50" in receipt and "123456789013" in receipt
+assert "UPI" in receipt and "Received and verified by laundry owner" in receipt
+assert invoice_number in paper(document(owner,order_id,"invoice"))
+assert receipt_number in paper(document(owner,order_id,"receipt"))
+document(other,order_id,"invoice",404)
+document(other,order_id,"receipt",404)
+document(customer,order_id,"unknown",404)
+document(customer,999999999,"invoice",404)
+request(customer,f"billing-document&id={order_id}&type=invoice",dict(csrf=csrf(request(customer,"orders"))),expected=405)
+assert "Available documents are already issued" in issue(owner,order_id)
+assert invoice==paper(document(customer,order_id,"invoice"))
+assert receipt==paper(document(customer,order_id,"receipt"))
+assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+assert invoice==paper(document(customer,order_id,"invoice")),"Issued invoice changed with business details"
+assert receipt==paper(document(customer,order_id,"receipt")),"Issued receipt changed with business details"
+assert "Invoice and receipt issued" in issue(owner,second)
+cash_receipt=paper(document(other,second,"receipt"))
+assert "Cash" in cash_receipt and "299.97" in cash_receipt and "Updated Laundry" in cash_receipt and "UPI reference" not in cash_receipt
+assert "Invoice issued" in issue(owner,free_order)
+assert "₹0.00" in paper(document(other,free_order,"invoice"))
+document(other,free_order,"receipt",404)
+assert "Confirm a non-cancelled pickup" in issue(owner,cancelled)
+document(other,cancelled,"invoice",404)
+# A new confirmed order generates an invoice automatically, and only paid orders get receipts.
+new_bill=make_order(other,other_address_id)
+assert "Confirm a non-cancelled pickup" in issue(owner,new_bill)
+document(other,new_bill,"invoice",404)
+assert "Payment method selected" in action(other,new_bill,"select",method="cash")
+assert "Order status updated" in status(owner,new_bill,"placed","confirmed")
+assert "Updated Laundry" in paper(document(other,new_bill,"invoice"))
+document(other,new_bill,"receipt",404)
+assert "Business details saved" in billing_settings_post(name="Changed After Confirmation",address="12 New Office")
+assert "Confirm that you received" in action(owner,new_bill,"verify",method="cash")
+document(other,new_bill,"receipt",404)
+assert "Payment verified" in action(owner,new_bill,"verify",method="cash",confirm="1")
+assert "Verified payment receipt" in order_detail(other,new_bill)
+assert "Cash" in paper(document(other,new_bill,"receipt"))
+assert "Updated Laundry" in paper(document(other,new_bill,"receipt"))
+assert "Changed After Confirmation" not in paper(document(other,new_bill,"receipt"))
+assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+# An issued invoice is retained and visibly voided on an eligible cancellation.
+void_order=make_order(other,other_address_id)
+assert "Order status updated" in status(owner,void_order,"placed","confirmed")
+void_number=f"INV-LP-{void_order:06d}"
+assert void_number in paper(document(other,void_order,"invoice"))
+assert "Order status updated" in status(owner,void_order,"confirmed","cancelled",reason="Customer requested cancellation",confirm="1")
+void_document=paper(document(other,void_order,"invoice"))
+assert "VOID — order cancelled" in void_document and "Customer requested cancellation" in void_document and void_number in void_document
+assert "not payable" in void_document
+document(other,void_order,"receipt",404)
+assert void_number in request(owner,"billing-documents&filter=void")
+assert receipt_number in request(owner,"billing-documents&filter=receipts")
+assert "Service invoice issued" in order_detail(owner,new_bill)
+assert "Payment receipt issued" in order_detail(owner,new_bill)
+assert "Service invoice voided" in order_detail(owner,void_order)
+if upgrade:
+    document_counts="SELECT (SELECT COUNT(*) FROM laundry_invoices),(SELECT COUNT(*) FROM laundry_receipts),(SELECT COUNT(*) FROM laundry_invoices WHERE voided_at IS NOT NULL)"
+    before=test_db_sql(document_counts)
+    test_db_sql(migration=True)
+    assert before==test_db_sql(document_counts),"Reapplying billing migration changed documents"
+    assert invoice==paper(document(customer,order_id,"invoice"))
+print("Phase 5: existing-data upgrade, settings, account/CSRF isolation, immutable invoice and receipt snapshots, idempotent issuance, payment verification, zero-charge and void cases passed.")

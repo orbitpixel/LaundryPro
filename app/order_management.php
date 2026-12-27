@@ -136,6 +136,9 @@ function order_action(array $user,int $orderId,string $action,array $input): str
             if ($next==='delivered'&&!$free&&$state!=='paid') throw new DomainException('Verify the full payment before marking this order delivered.');
             $pdo->prepare('UPDATE laundry_orders SET status=? WHERE id=?')->execute([$next,$orderId]);
             order_event($pdo,$orderId,$actor,'status',$status,$next,null,null,$note);
+            $order['status']=$next;
+            if ($next==='cancelled') billing_void_locked($pdo,$orderId,$actor,(string)$note);
+            else billing_issue_locked($pdo,$order,$actor);
             $message='Order status updated.';
         } else {
             if ($status==='cancelled'||$free) throw new DomainException('Payment is not required for this order.');
@@ -184,6 +187,7 @@ function order_action(array $user,int $orderId,string $action,array $input): str
                     $pdo->prepare("UPDATE laundry_payments SET state='paid',verified_at=UTC_TIMESTAMP(),verified_by=?,rejection_reason=NULL WHERE order_id=?")
                         ->execute([$actor,$orderId]);
                     order_event($pdo,$orderId,$actor,'payment_paid',$state,'paid',$method,$payment['utr']);
+                    billing_issue_locked($pdo,$order,$actor);
                     $message='Payment verified and marked paid.';
                 } elseif ($action==='reject') {
                     $reason=$input['reason']??'';

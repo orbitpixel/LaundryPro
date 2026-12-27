@@ -1,4 +1,4 @@
-# LaundryPro — Phase 4
+# LaundryPro — Phase 5
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -36,6 +36,27 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
 
+## Phase 5 — Invoices and receipts
+
+- Owner → **Business details**: save your actual business name, address and contact phone, plus optional email. No business details are seeded.
+- A numbered service invoice is automatically issued when the owner confirms (or subsequently advances) an eligible order after business details are configured. The document records the original order item/service prices, quantities, customer and pickup details, issue date, exact order total and business contact details.
+- A separate numbered receipt is issued only when the owner verifies full cash or UPI payment. It records amount, method, invoice and order references, verification and issue dates and the UPI reference when applicable. No receipt is created for an unverified payment or a zero-charge order.
+- Documents retain their original snapshots. The numbering convention is `INV-LP-000001` / `RCP-LP-000001` using the stable order reference, with a unique record per type and order. Repeated issuance does not create duplicates. If a confirmed unpaid order is cancelled, its issued invoice is marked **VOID** with a timestamp and reason and retained; it cannot be paid or reissued.
+- Owner → **Invoices & receipts** lists orders with document links and filters for issued invoices, receipts, voided invoices and orders needing issuance. Both owner and owning customer can open documents from the order details; another customer cannot read them even by guessing a URL.
+- For eligible Phase 4 orders, open the order as the owner and click **Issue available documents** after saving business details. Documents use their actual issue date; older verified payments retain their original payment verification time.
+- The document page has **Print / save as PDF**, using an A4 print layout and the browser print dialog (choose Save as PDF). No PHP PDF library, Composer or third-party document service is needed; direct server-side PDF download is not included. Browser printing suppresses the sidebar, mobile navigation and action toolbar.
+- These are service invoices and payment acknowledgements, **not GST tax invoices**. There is no separate tax calculation, GST registration field, fiscal numbering configuration, discount, refund, credit note or tax-reporting functionality. Review your business requirements before using these as statutory accounting documents.
+
+### Upgrade an existing Phase 4 installation on XAMPP
+
+1. Back up the existing database using phpMyAdmin Export. Pull the merged Phase 5 code; keep your existing local config and accounts.
+2. Select the existing `laundrypro` database in phpMyAdmin. Import **only** `database/migrations/005_billing.sql`. It adds three billing tables without changing earlier records.
+3. Sign in as owner, open **Business details**, enter the real business name, address, phone and optional email, then save.
+4. Confirm a new pickup to issue its invoice automatically. Verify the full payment to issue the receipt. For older confirmed/paid orders, issue available documents from the order detail page.
+5. Open an invoice or receipt from either portal and select Print / save as PDF. In the browser print dialog select Save as PDF (and disable browser headers/footers if desired).
+
+For a new installation, import `database/schema.sql`, migrations 002, 003, 004, then 005 in order; the starter catalogue remains optional after 002. Existing installations do not reimport earlier schemas.
+
 ## Phase 4 — Order management and payments
 
 - Order status: pickup requested → confirmed → collected → processing → ready for delivery → delivered. Only the owner can advance the next valid status; the customer sees the timestamped timeline when opening or refreshing the order. A pickup may be cancelled before collection only if no payment is pending or verified, with a reason and owner confirmation.
@@ -45,7 +66,7 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Order state and payment actions are transactional, CSRF-protected, account-scoped, and recorded in an owner activity log. Delivery requires a verified full payment (or a zero-price order).
 - Owner may reset an unpaid payment selection only after confirming that no cash or bank credit was received and contacting the customer not to use an earlier QR. Existing UPI selections retain their payee snapshot when settings are changed; disabling UPI prevents additional selections, not payments to already issued recipient details.
 - Owner dashboard displays verified receipts, outstanding order amounts and pending UPI references; payment filters are available in Pickup requests. All values come from stored data.
-- No bank/payment gateway integration, webhook, automatic bank verification, refund, split/partial payment, receipt or invoice generation. Never assume a QR or customer reference proves payment. If money has been sent but an order needs cancellation, resolve that with the customer and bank first; do not reset or cancel an order to stand in for a refund.
+- No bank/payment gateway integration, webhook, automatic bank verification, refund or split/partial payment. Phase 5 adds invoice and receipt generation. Never assume a QR or customer reference proves payment. If money has been sent but an order needs cancellation, resolve that with the customer and bank first; do not reset or cancel an order to stand in for a refund.
 
 ### Upgrade an existing Phase 3 installation on XAMPP
 
@@ -85,7 +106,7 @@ The migration is additive and uses CREATE TABLE IF NOT EXISTS, but MySQL DDL aut
 
 1. Install PHP 8.2+ with PDO MySQL enabled, and MySQL 8.0+. Some XAMPP releases bundle MariaDB rather than MySQL; for this project's tested-target schema use a separate MySQL 8 server if necessary.
 2. Extract this project into a folder such as `C:\projects\LaundryPro`. Keep everything outside the Apache public document root except `public/`.
-3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once, then import `database/migrations/002_catalog.sql`. Optionally import `database/starter_catalog.sql`, then import `database/migrations/003_bookings.sql` and `database/migrations/004_order_management.sql`. Do not import the Phase 1 schema over an existing populated schema.
+3. In phpMyAdmin, create a database named `laundrypro` with utf8mb4_unicode_ci collation. Select it and import `database/schema.sql` once, then import `database/migrations/002_catalog.sql`. Optionally import `database/starter_catalog.sql`, then import `database/migrations/003_bookings.sql`, `database/migrations/004_order_management.sql` and `database/migrations/005_billing.sql`. Do not import the Phase 1 schema over an existing populated schema.
 4. Create a dedicated MySQL account with privileges SELECT, INSERT, UPDATE, DELETE on laundrypro.*. Import the schema separately using a database administrator. Never use a database root account for the deployed application.
 5. Copy `config.example.php` to `config.local.php`. Set the host, port, database name, username and password. Set `secure_cookies` to false **only for local HTTP testing**, and leave `base_path` empty when served at a domain root. Alternatively, use environment variables LP_DB_HOST, LP_DB_PORT, LP_DB_NAME, LP_DB_USER, LP_DB_PASSWORD, LP_BASE_PATH, LP_SECURE_COOKIES, LP_TIMEZONE. Do not commit config.local.php or .env.
 6. From the project folder, create the owner using the CLI; supply the chosen password via standard input, not a command-line argument:
@@ -125,10 +146,9 @@ config.example.php   Non-secret example configuration
 
 ## Test plan
 
-Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers, independent QR matrix verification and browser smoke tests. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
+Run `php tests/unit.php` and lint all PHP files. GitHub Actions provisions an empty MySQL test database, imports the schema, creates a test owner, starts PHP, and runs the HTTP integration tests with two customers, independent QR matrix verification and browser smoke tests, including printable invoice/receipt PDFs. CI applies the billing migration after existing Phase 4 test orders and payments to verify preservation. Do not run integration tests against production: they create test users/addresses. Run locally only against a freshly imported test database.
 
 ## Next phases
 
-1. Invoices and receipts.
-2. Reports and analytics.
-3. Notifications, PWA, privacy/recovery controls and production deployment.
+1. Reports and analytics.
+2. Notifications, PWA, privacy/recovery controls and production deployment.

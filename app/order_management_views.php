@@ -162,6 +162,7 @@ function order_audit_view(array $events): void {
                 'status'=>booking_status_label($event['old_state']??'placed').' → '.booking_status_label($event['new_state']),
                 'payment_selected'=>payment_method_label($event['method']).' selected',
                 'payment_reset'=>payment_method_label($event['method']).' selection reset',
+                'invoice_issued'=>'Service invoice issued','receipt_issued'=>'Payment receipt issued','invoice_voided'=>'Service invoice voided',
                 'upi_submitted'=>'UPI reference submitted','upi_rejected'=>'UPI reference rejected','payment_paid'=>'Payment verified',
                 default=>'Order updated'
             }; ?>

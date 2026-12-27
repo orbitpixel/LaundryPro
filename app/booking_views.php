@@ -152,6 +152,7 @@ function booking_detail_view(array $user,array $record): void {
             </section>
             <?php if ($ready): ?><div class="mt-3"><?php order_payment_panel($user,$order,$payment); ?></div>
             <?php else: ?><div class="alert alert-info mt-3"><?=$owner?'Import database/migrations/004_order_management.sql to manage orders and payments.':'Payments and tracking are being prepared.'?></div><?php endif; ?>
+            <?php billing_order_panel($user,$order,$payment,$ready); ?>
             </div>
         </div>
     </main><?php page_footer();

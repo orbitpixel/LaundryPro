@@ -62,3 +62,13 @@ check(count(lp_qr_codewords(str_repeat('x',LP_QR_MAX_BYTES)))===346,'QR maximum 
 try {lp_qr_codewords(str_repeat('x',LP_QR_MAX_BYTES+1));throw new RuntimeException('Expected oversize QR to fail');} catch (InvalidArgumentException $ex) {}
 check(str_contains(lp_qr_svg($uri),'viewBox="0 0 65 65"'),'Four-module quiet zone');
 echo "Order transition, money, UPI reference and local QR checks passed.\n";
+
+require dirname(__DIR__) . '/app/billing.php';
+check(billing_number('invoice',42)==='INV-LP-000042','Stable invoice number');
+check(billing_number('receipt',42)==='RCP-LP-000042','Stable receipt number');
+check(!billing_invoice_eligible('placed')&&!billing_invoice_eligible('cancelled')&&billing_invoice_eligible('confirmed')&&billing_invoice_eligible('delivered'),'Only confirmed/non-cancelled orders have invoices');
+[$bill,$billErrors]=billing_settings_validate(['business_name'=>'  Test Laundry  ','business_address'=>"10 Street\r\nPune",'business_phone'=>'+91 98765 43212','business_email'=>'test@example.com']);
+check(!$billErrors&&$bill['business_name']==='Test Laundry'&&$bill['business_address']==="10 Street\nPune",'Business contact validation and newline normalization');
+[, $billErrors]=billing_settings_validate(['business_name'=>['bad'],'business_address'=>'','business_phone'=>'abc','business_email'=>'bad']);
+check(count($billErrors)===4,'Reject empty or malformed business details');
+echo "Billing number and business details checks passed.\n";

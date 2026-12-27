@@ -10,6 +10,8 @@ require dirname(__DIR__) . '/app/bookings.php';
 require dirname(__DIR__) . '/app/booking_views.php';
 require dirname(__DIR__) . '/app/order_management.php';
 require dirname(__DIR__) . '/app/order_management_views.php';
+require dirname(__DIR__) . '/app/billing.php';
+require dirname(__DIR__) . '/app/billing_views.php';
 
 try {
     start_web_session();
@@ -204,6 +206,56 @@ try {
                 flash($ex->getMessage(),'warning');
             }
             redirect('order-detail',['id'=>$id]);
+        }
+    } elseif ($route === 'billing-settings') {
+        $user=require_role('owner');
+        if (!booking_ready()||!operations_ready()||!billing_ready()) billing_migration_view($user);
+        else {
+            $values=billing_settings()??[];
+            if ($post) {
+                [$values,$errors]=billing_settings_validate($_POST);
+                if (!$errors) {
+                    billing_save_settings((int)$user['id'],$values);
+                    flash('Business details saved.');
+                    redirect('billing-settings');
+                }
+            }
+            billing_settings_view($user,$values,$errors);
+        }
+    } elseif ($route === 'billing-documents') {
+        $user=require_role('owner');
+        if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+        if (!booking_ready()||!operations_ready()||!billing_ready()) billing_migration_view($user);
+        else {
+            $filterRaw=$_GET['filter']??'all';
+            $filter=is_string($filterRaw)&&in_array($filterRaw,['all','issued','receipts','void','missing'],true)?$filterRaw:'all';
+            $pageRaw=$_GET['page']??'1';
+            $page=is_string($pageRaw)?(catalog_id($pageRaw)??1):1;
+            [$rows,$page,$pages]=billing_list($page,$filter);
+            billing_list_view($user,$rows,$page,$pages,$filter);
+        }
+    } elseif ($route === 'billing-issue') {
+        $user=require_role('owner');
+        if (!$post) { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
+        if (!booking_ready()||!operations_ready()||!billing_ready()) billing_migration_view($user);
+        else {
+            $id=catalog_id(field('id'));
+            if (!$id||!booking_order($user,$id)) { http_response_code(404); exit('Order not found.'); }
+            try { flash(billing_issue_order($id,(int)$user['id'])); }
+            catch (DomainException $ex) { flash($ex->getMessage(),'warning'); }
+            redirect('order-detail',['id'=>$id]);
+        }
+    } elseif ($route === 'billing-document') {
+        if (!$user) { flash('Please sign in to continue.','info'); redirect('login'); }
+        if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+        $idRaw=$_GET['id']??'';$type=$_GET['type']??'';
+        $id=is_string($idRaw)?catalog_id($idRaw):null;
+        if (!$id||!is_string($type)||!in_array($type,['invoice','receipt'],true)) { http_response_code(404); exit('Document not found.'); }
+        if (!booking_ready()||!operations_ready()||!billing_ready()) billing_migration_view($user);
+        else {
+            $record=billing_get_document($user,$id,$type);
+            if (!$record) { http_response_code(404); exit('Document not found.'); }
+            billing_preview($user,$record);
         }
     } elseif ($route === 'orders' || $route === 'order-detail') {
         if (!$user) { flash('Please sign in to continue.','info'); redirect('login'); }
