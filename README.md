@@ -19,6 +19,13 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Customers can view the current active price list. No rates are visible before the owner configures them.
 - New installations import Phase 1 schema and then the Phase 2 migration. Existing installations import ONLY the Phase 2 migration. The optional starter catalogue installs category, garment and service names, never prices.
 
+## Role-specific interface refresh (before Phase 4)
+
+- Owner portal uses a separate forest-green/lime theme, Plus Jakarta Sans typography, a responsive sidebar, a real-data dashboard and catalogue/order tables. The design is original to LaundryPro and draws on the supplied visual reference, not its template code or sample revenue.
+- Customer portal retains its teal palette and uses a single-column, 480px maximum mobile shell on every viewport, with persistent navigation for Home, Prices, Book, Orders and Addresses. Customers can still use all existing forms and workflows on desktop.
+- Bootstrap Icons 1.13.1 is loaded from jsDelivr for navigation; the owner's Plus Jakarta Sans font comes from Google Fonts, with system-font fallback. Both require network access in the user's browser; the customer does not load the admin font or stylesheet.
+- No database migration or config change is required for this UI-only upgrade.
+
 ## Phase 3 scope
 
 - Customer selects available item/service rates and quantities (up to 99 per rate, 50 different rates and 500 total garments), with immediate client-side estimated totals.

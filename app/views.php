@@ -1,43 +1,8 @@
 <?php
 declare(strict_types=1);
 
-function page_header(string $title, ?array $user = null, bool $guest = false): void {
-    $flash = $_SESSION['flash'] ?? null;
-    unset($_SESSION['flash']);
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=e($title)?> · LaundryPro</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
-<link rel="stylesheet" href="<?=e(asset('app.css'))?>">
-<script defer src="<?=e(asset('app.js'))?>"></script>
-<script defer src="<?=e(asset('booking.js'))?>"></script>
-</head>
-<body>
-<a class="visually-hidden-focusable skip" href="#main">Skip to content</a>
-<header class="site-header">
-<div class="container app-width d-flex align-items-center justify-content-between flex-wrap gap-3 py-3">
-<a class="brand" href="<?=e(url())?>"><span class="brand-mark" aria-hidden="true">L</span>Laundry<span>Pro</span></a>
-<?php if ($user): ?>
-<nav class="d-flex align-items-center gap-3 flex-wrap" aria-label="Main navigation">
-<a href="<?=e(url($user['role'] === 'owner' ? 'admin' : 'dashboard'))?>">Overview</a>
-<?php if ($user['role'] === 'customer'): ?><a href="<?=e(url('addresses'))?>">Addresses</a><a href="<?=e(url('price-list'))?>">Price list</a><a href="<?=e(url('book-pickup'))?>">Book pickup</a><a href="<?=e(url('orders'))?>">My orders</a><?php else: ?><a href="<?=e(url('catalog'))?>">Catalogue</a><a href="<?=e(url('orders'))?>">Pickup requests</a><?php endif; ?>
-<form action="<?=e(url('logout'))?>" method="post" class="m-0"><?=csrf_input()?><button class="btn btn-outline-secondary btn-sm" type="submit">Sign out</button></form>
-</nav>
-<?php elseif ($guest): ?>
-<a class="nav-owner" href="<?=e(url('owner-login'))?>">Owner portal</a>
-<?php endif; ?>
-</div>
-</header>
-<?php if ($flash): ?><div class="container app-width mt-3"><div class="alert alert-<?=e($flash[0])?>" role="status"><?=e($flash[1])?></div></div><?php endif; ?>
-<?php
-}
-function page_footer(): void {
-    ?><footer class="container app-width py-4 small text-secondary">LaundryPro &copy; <?=date('Y')?></footer></body></html><?php
-}
+require_once __DIR__ . '/layout.php';
+
 function errors_view(array $errors): void {
     if (!$errors) return;
     ?><div class="alert alert-danger" role="alert"><strong>Please check the following:</strong><ul class="mb-0 mt-2"><?php foreach ($errors as $error): ?><li><?=e($error)?></li><?php endforeach; ?></ul></div><?php
@@ -50,19 +15,15 @@ function auth_view(string $route,array $errors,array $values): void {
     ?>
 <main id="main" class="container app-width auth-layout py-4 py-lg-5">
 <div class="row g-4 g-lg-5 align-items-stretch">
-<section class="col-lg-6"><div class="auth-hero h-100">
+<?php if ($owner): ?><section class="col-lg-6"><div class="auth-hero h-100">
 <div class="hero-bubble" aria-hidden="true">✦</div>
-<p class="hero-kicker">Laundry, made simple.</p>
-<h1 class="hero-title">Fresh clothes.<br>More time for you.</h1>
-<p class="hero-copy">Your everyday laundry, organised in one place.</p>
-<div class="hero-steps">
-<div><b>01</b><span>Save your pickup address</span></div>
-<div><b>02</b><span>Manage your account from any device</span></div>
-</div>
-</div></section>
+<p class="hero-kicker">LaundryPro for business</p>
+<h2 class="hero-title">A cleaner way to run your laundry.</h2>
+<p class="hero-copy">Manage your service catalogue and customer pickup requests from one secure workspace.</p>
+</div></section><?php endif; ?>
 <section class="col-lg-6"><div class="surface auth-panel h-100">
 <p class="section-tag"><?=$owner?'Owner portal':'Customer portal'?></p>
-<h2 class="h3 fw-bold mb-2"><?=e($title)?></h2>
+<h1 class="h3 fw-bold mb-2"><?=e($title)?></h1>
 <p class="text-secondary mb-4"><?=$register?'Register with your mobile number and password.':'Enter your mobile number and password to continue.'?></p>
 <?php errors_view($errors); ?>
 <form method="post" action="<?=e(url($route))?>">
@@ -82,14 +43,24 @@ function auth_view(string $route,array $errors,array $values): void {
 function customer_dashboard(array $user,array $addresses): void {
     page_header('Customer overview',$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
-<p class="section-tag">Your account</p><h1 class="page-title">Hello, <?=e($user['name'])?>.</h1>
-<p class="text-secondary">Manage your account and prepare for your first laundry pickup.</p>
-<div class="row g-3 mt-3">
-<div class="col-md-7"><section class="surface dashboard-card h-100"><p class="section-tag">Pickup address</p><h2 class="h4 fw-bold"><?=count($addresses)?> saved <?=count($addresses)===1?'address':'addresses'?></h2><p class="text-secondary">Keep your home or work address ready for collection.</p><a class="btn btn-primary" href="<?=e(url('addresses'))?>">Manage addresses</a></section></div>
-<div class="col-md-5"><section class="surface dashboard-card h-100"><p class="section-tag">Profile</p><h2 class="h4 fw-bold"><?=e($user['name'])?></h2><p class="text-secondary mb-0"><?=e($user['phone'])?></p></section></div>
-</div>
-<section class="surface mt-3"><h2 class="h5 fw-bold">Laundry pickup</h2><p class="text-secondary">Select clothes, quantities and a pickup window.</p><div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="<?=e(url('book-pickup'))?>">Book pickup</a><a class="btn btn-outline-secondary" href="<?=e(url('price-list'))?>">View prices</a><a class="btn btn-outline-secondary" href="<?=e(url('orders'))?>">My orders</a></div></section>
-</main><?php page_footer();
+    <h1 class="page-title">Hello, <?=e($user['name'])?>.</h1>
+    <p class="text-secondary">Laundry day, made easier.</p>
+    <section class="customer-book-card mt-4">
+        <span class="customer-book-icon"><?=layout_icon('book')?></span>
+        <h2 class="h3 fw-bold mt-3">Book your laundry</h2>
+        <p class="mb-3">Choose clothes, quantities and a pickup time.</p>
+        <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
+    </section>
+    <div class="customer-quick-links mt-3">
+        <a class="surface customer-quick-link" href="<?=e(url('price-list'))?>"><span><?=layout_icon('prices')?></span><strong>View prices</strong></a>
+        <a class="surface customer-quick-link" href="<?=e(url('orders'))?>"><span><?=layout_icon('orders')?></span><strong>My orders</strong></a>
+    </div>
+    <section class="surface customer-home-address mt-3">
+        <div class="d-flex align-items-center gap-3"><span class="customer-feature-icon"><?=layout_icon('address')?></span><div class="flex-grow-1 min-w-0"><h2 class="h6 fw-bold mb-1"><?=count($addresses)?> saved <?=count($addresses)===1?'address':'addresses'?></h2><p class="text-secondary small mb-0">Manage your pickup locations.</p></div></div>
+        <a class="btn btn-outline-secondary w-100 mt-3" href="<?=e(url('addresses'))?>">Manage addresses</a>
+    </section>
+    <section class="surface mt-3"><div class="d-flex align-items-center gap-3"><span class="customer-feature-icon"><?=layout_icon('account')?></span><div class="min-w-0"><h2 class="h6 fw-bold mb-1"><?=e($user['name'])?></h2><p class="text-secondary small mb-0"><?=e($user['phone'])?></p></div></div></section>
+    </main><?php page_footer();
 }
 function addresses_view(array $user,array $addresses): void {
     page_header('Saved addresses',$user);
@@ -115,21 +86,4 @@ function address_form(array $user,?int $id,array $values,array $errors): void {
 <?php endforeach; ?></div>
 <div class="d-flex gap-2 mt-4 flex-wrap"><button class="btn btn-primary" type="submit">Save address</button><a class="btn btn-outline-secondary" href="<?=e(url('addresses'))?>">Cancel</a></div></form></div></main><?php page_footer();
 }
-function owner_dashboard(array $user,int $customers,int $addresses): void {
-    page_header('Owner dashboard',$user);
-    ?><main id="main" class="container app-width py-4 py-lg-5">
-<p class="section-tag">Owner dashboard</p><h1 class="page-title">Good to see you, <?=e($user['name'])?>.</h1>
-<p class="text-secondary">Your business overview.</p>
-<div class="row g-3 mt-3">
-<div class="col-sm-6"><section class="surface"><p class="text-secondary mb-1">Registered customers</p><h2 class="metric"><?=number_format($customers)?></h2></section></div>
-<div class="col-sm-6"><section class="surface"><p class="text-secondary mb-1">Saved pickup addresses</p><h2 class="metric"><?=number_format($addresses)?></h2></section></div>
-</div>
-<section class="surface mt-3"><h2 class="h5 fw-bold">Pickup requests</h2><p class="text-secondary">View bookings, pickup details and order totals from customers.</p><a class="btn btn-primary" href="<?=e(url('orders'))?>">View pickup requests</a></section>
-<section class="surface mt-3"><h2 class="h5 fw-bold">Laundry catalogue</h2><p class="text-secondary">Manage garments, categories, services and per-item prices.</p>
-<div class="d-flex flex-wrap gap-2">
-<?php foreach (catalog_definitions() as $key=>$definition): ?>
-<a class="btn <?=$key==='prices'?'btn-primary':'btn-outline-secondary'?>" href="<?=e(url('catalog',['section'=>$key]))?>"><?=e($definition['label'])?></a>
-<?php endforeach; ?>
-</div></section>
-</main><?php page_footer();
-}
+require_once __DIR__ . '/owner_dashboard.php';

@@ -201,3 +201,29 @@ assert "Address deleted" in request(customer,"address-delete",dict(csrf=token,id
 result=request(customer,f"order-detail&id={order_id}")
 assert "42 Pickup Avenue" in result and "Test garment" in result and "136.50" in result and "99.99" not in result
 print("Booking validation, stale-price rejection, server totals, replay prevention, order access and snapshots passed.")
+
+# UI refresh: roles load separate visual layouts without changing permissions.
+owner_html = request(owner,"admin")
+assert 'class="owner-app"' in owner_html and 'id="owner-sidebar"' in owner_html
+assert "/assets/admin.css" in owner_html and "Plus+Jakarta+Sans" in owner_html
+assert "/assets/customer.css" not in owner_html and 'class="customer-nav"' not in owner_html
+assert "Registered customers" in owner_html and "Recent pickup requests" in owner_html
+assert ref in owner_html and "Catalogue overview" in owner_html
+assert 'owner-nav-link is-active' in owner_html and 'aria-current="page"' in owner_html
+owner_order_html = request(owner,"orders")
+assert 'owner-requests-table' in owner_order_html and ref in owner_order_html
+owner_catalog_html = request(owner,"catalog&section=prices")
+assert 'owner-app' in owner_catalog_html and 'owner-nav-link is-active' in owner_catalog_html
+for route in ("dashboard","addresses","address-edit","price-list","book-pickup","orders",f"order-detail&id={order_id}"):
+    html = request(customer,route)
+    assert 'class="customer-app"' in html and "/assets/customer.css" in html
+    assert 'class="customer-nav"' in html
+    assert "/assets/admin.css" not in html and "Plus+Jakarta+Sans" not in html
+    assert 'id="owner-sidebar"' not in html
+guest, _ = client()
+assert 'class="customer-app"' in request(guest,"login")
+assert 'class="customer-app"' in request(guest,"register")
+admin_login = request(guest,"owner-login")
+assert 'class="owner-auth"' in admin_login and "/assets/admin.css" in admin_login
+assert 'id="owner-sidebar"' not in admin_login
+print("Owner/customer theme separation, admin tables and navigation markup passed.")

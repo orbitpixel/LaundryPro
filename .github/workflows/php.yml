@@ -46,6 +46,10 @@ jobs:
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/002_catalog.sql
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/starter_catalog.sql
           mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/migrations/003_bookings.sql
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
       - name: Integration checks
         run: |
           php -S 127.0.0.1:8000 -t public > /tmp/laundrypro-server.log 2>&1 &
@@ -56,6 +60,14 @@ jobs:
             sleep 1
           done
           python3 tests/integration.py
+          node tests/ui-smoke.cjs
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laundrypro-ui-preview
+          path: ui-test-output/
+          if-no-files-found: warn
       - name: Show server logs on failure
         if: failure()
         run: cat /tmp/laundrypro-server.log || true
