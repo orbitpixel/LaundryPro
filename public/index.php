@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__) . '/app/bootstrap.php';
+require dirname(__DIR__) . '/app/auth.php';
+require dirname(__DIR__) . '/app/addresses.php';
+require dirname(__DIR__) . '/app/views.php';
+
+try {
+    start_web_session();
+    $route = is_string($_GET['r'] ?? null) ? $_GET['r'] : 'home';
+    $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+    if ($post) require_csrf();
+    $user = current_user();
+    $errors = [];
+    $values = [];
+    if ($route === 'home') {
+        redirect($user ? ($user['role'] === 'owner' ? 'admin' : 'dashboard') : 'login');
+    }
+    if (in_array($route,['login','owner-login','register'],true)) {
+        if ($user) redirect($user['role'] === 'owner' ? 'admin' : 'dashboard');
+        if ($post) {
+            $values = ['name'=>field('name'),'phone'=>field('phone')];
+            $phone = normalized_phone($values['phone']);
+            $password = password_field('password');
+            if ($route === 'register') {
+                if (!$phone) $errors[] = 'Enter a valid Indian mobile number.';
+                if ($values['name'] === '' || strlen($values['name']) > 100) $errors[] = 'Enter your full name (up to 100 bytes).';
+                if (!valid_password($password)) $errors[] = 'Choose a password of 10–72 bytes.';
+                if ($password !== password_field('confirm_password')) $errors[] = 'Passwords do not match.';
+                if (!$errors) {
+                    try {
+                        $stmt = db()->prepare("INSERT INTO users(name,phone,password_hash,role) VALUES(?,?,?,'customer')");
+                        $stmt->execute([$values['name'],$phone,password_hash($password,PASSWORD_DEFAULT)]);
+                        sign_in(['id'=>db()->lastInsertId(),'role'=>'customer'],field('remember') === '1');
+                        flash('Welcome! Add your first pickup address.');
+                        redirect('addresses');
+                    } catch (PDOException $ex) {
+                        if ($ex->getCode() !== '23000') throw $ex;
+                        $errors[] = 'An account could not be created with this number. If you already registered, sign in.';
+                    }
+                }
+            } else {
+                $keys = login_keys($phone ?? 'invalid');
+                if (!login_allowed($keys)) {
+                    $errors[] = 'Too many sign-in attempts. Try again in 15 minutes.';
+                } else {
+                    log_attempt($keys);
+                    $stmt = db()->prepare('SELECT * FROM users WHERE phone=? AND role=?');
+                    $stmt->execute([$phone ?? '',$route === 'owner-login' ? 'owner' : 'customer']);
+                    $found = $stmt->fetch();
+                    // Use a dummy hash for missing users to reduce timing differences.
+                    $hash = $found['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+                    $valid = valid_password($password) && password_verify($password,$hash);
+                    if (!$found || !$valid) {
+                        $errors[] = 'The mobile number or password is incorrect.';
+                    } else {
+                        if (password_needs_rehash($hash,PASSWORD_DEFAULT)) {
+                            $stmt = db()->prepare('UPDATE users SET password_hash=? WHERE id=?');
+                            $stmt->execute([password_hash($password,PASSWORD_DEFAULT),$found['id']]);
+                        }
+                        sign_in($found,field('remember') === '1');
+                        redirect($found['role'] === 'owner' ? 'admin' : 'dashboard');
+                    }
+                }
+            }
+        }
+        auth_view($route,$errors,$values);
+    } elseif ($route === 'logout') {
+        if (!$post) { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
+        $owner = $user && $user['role'] === 'owner';
+        sign_out();
+        redirect($owner ? 'owner-login' : 'login');
+    } elseif ($route === 'dashboard') {
+        $user = require_role('customer');
+        customer_dashboard($user,address_list((int)$user['id']));
+    } elseif ($route === 'addresses') {
+        $user = require_role('customer');
+        addresses_view($user,address_list((int)$user['id']));
+    } elseif ($route === 'address-edit') {
+        $user = require_role('customer');
+        $raw = $_GET['id'] ?? null;
+        $id = $raw === null ? null : filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if ($id === false || ($id !== null && !($values = address_get($id,(int)$user['id'])))) {
+            http_response_code(404); exit('Address not found.');
+        }
+        if ($post) {
+            [$values,$errors] = address_values();
+            if (!$errors) {
+                address_save((int)$user['id'],$id,$values);
+                flash($id === null ? 'Address added.' : 'Address updated.');
+                redirect('addresses');
+            }
+        }
+        address_form($user,$id,$values ?: [],$errors);
+    } elseif ($route === 'address-delete') {
+        $user = require_role('customer');
+        if (!$post) { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
+        $id = filter_var(field('id'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if (!$id || !address_delete($id,(int)$user['id'])) { http_response_code(404); exit('Address not found.'); }
+        flash('Address deleted.');
+        redirect('addresses');
+    } elseif ($route === 'admin') {
+        $user = require_role('owner');
+        $customers = (int)db()->query("SELECT COUNT(*) FROM users WHERE role='customer'")->fetchColumn();
+        $addresses = (int)db()->query("SELECT COUNT(*) FROM addresses a JOIN users u ON u.id=a.user_id WHERE u.role='customer'")->fetchColumn();
+        owner_dashboard($user,$customers,$addresses);
+    } else {
+        http_response_code(404);
+        page_header('Not found',$user);
+        echo '<main id="main" class="container py-5"><h1>Page not found</h1><a href="'.e(url()).'">Back to LaundryPro</a></main>';
+        page_footer();
+    }
+} catch (Throwable $ex) {
+    error_log('LaundryPro: ' . get_class($ex) . ' / ' . $ex->getCode());
+    if (!headers_sent()) http_response_code(500);
+    echo '<h1>Something went wrong</h1><p>Please try again later. If you are setting up LaundryPro, check your PHP and database configuration.</p>';
+}

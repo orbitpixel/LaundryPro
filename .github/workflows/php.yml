@@ -1,0 +1,58 @@
+name: PHP and MySQL tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-test-root
+          MYSQL_DATABASE: laundrypro_test
+          MYSQL_USER: laundrypro
+          MYSQL_PASSWORD: ci-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      LP_DB_HOST: 127.0.0.1
+      LP_DB_NAME: laundrypro_test
+      LP_DB_USER: laundrypro
+      LP_DB_PASSWORD: ci-test-password
+      LP_SECURE_COOKIES: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql
+          coverage: none
+      - name: PHP syntax
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Unit checks
+        run: php tests/unit.php
+      - name: Prepare database
+        run: |
+          mysql -h 127.0.0.1 -u laundrypro -pci-test-password laundrypro_test < database/schema.sql
+          printf '%s\n' 'test-password-123' | php bin/create-owner.php 'Test Owner' '9876543212'
+      - name: Integration checks
+        run: |
+          php -S 127.0.0.1:8000 -t public > /tmp/laundrypro-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID"' EXIT
+          for attempt in {1..20}; do
+            if curl --silent --fail http://127.0.0.1:8000/index.php >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 tests/integration.py
+      - name: Show server logs on failure
+        if: failure()
+        run: cat /tmp/laundrypro-server.log || true
