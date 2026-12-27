@@ -92,6 +92,16 @@ function booking_list_view(array $user,array $orders,int $page,int $pages): void
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="page-title"><?=e($title)?></h1><p class="text-secondary mb-0"><?=$owner?'Review customer pickup requests.':'View your pickup requests and order history.'?></p></div>
         <?php if (!$owner): ?><a class="btn btn-primary" href="<?=e(url('book-pickup'))?>">+ Book pickup</a><?php endif; ?></div>
         <?php if (!$orders): ?><section class="surface text-center empty-state"><h2 class="h5"><?=$owner?'No pickup requests yet':'You have no orders yet'?></h2><p class="text-secondary mb-0"><?=$owner?'New customer bookings will appear here.':'Book a laundry pickup when you are ready.'?></p></section><?php endif; ?>
+        <?php if ($owner && $orders): ?>
+        <section class="surface owner-requests-table"><div class="table-responsive"><table class="table owner-data-table align-middle mb-0">
+        <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Pickup date / time</th><th scope="col">Location</th><th scope="col">Garments</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody><?php foreach ($orders as $order): ?><tr>
+            <th scope="row"><a class="owner-order-link" href="<?=e(url('order-detail',['id'=>$order['id']]))?>"><?=e(booking_reference((int)$order['id']))?></a></th>
+            <td><?=e($order['customer_name'])?></td><td><?=e($order['pickup_date'])?><small class="d-block text-secondary"><?=e(booking_slots()[$order['pickup_slot']]??$order['pickup_slot'])?></small></td>
+            <td><?=e($order['pickup_label'])?></td><td><?=e($order['total_quantity'])?></td><td class="text-nowrap fw-semibold">₹<?=e($order['total_amount'])?></td>
+            <td><span class="catalog-status catalog-active"><?=e(booking_status_label($order['status']))?></span></td><td><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('order-detail',['id'=>$order['id']]))?>">View order</a></td>
+        </tr><?php endforeach; ?></tbody></table></div></section>
+        <?php elseif (!$owner): ?>
         <div class="row g-3">
         <?php foreach ($orders as $order): ?>
             <div class="col-md-6"><article class="surface h-100"><div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
@@ -103,6 +113,7 @@ function booking_list_view(array $user,array $orders,int $page,int $pages): void
             </article></div>
         <?php endforeach; ?>
         </div>
+        <?php endif; ?>
         <?php if ($pages>1): ?><nav class="d-flex gap-3 align-items-center mt-4" aria-label="Order pages">
         <?php if ($page>1): ?><a class="btn btn-outline-secondary" href="<?=e(url('orders',['page'=>$page-1]))?>">Previous</a><?php endif; ?>
         <span>Page <?=$page?> of <?=$pages?></span>

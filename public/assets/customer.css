@@ -1,0 +1,56 @@
+/* Customer portal remains teal, with a phone-width shell at every viewport size. */
+.customer-app{--customer-width:480px;background:#e8eeeb;color:var(--ink);min-height:100vh;}
+.customer-shell{width:100%;max-width:var(--customer-width);min-height:100vh;min-height:100dvh;margin:0 auto;background:var(--paper);display:flex;flex-direction:column;position:relative;box-shadow:0 0 45px #163c2613;}
+.customer-shell.has-customer-nav{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));}
+.customer-shell .app-width{width:100%;max-width:100%;padding-left:18px;padding-right:18px;}
+.customer-shell>main{flex:1;min-width:0;}
+.customer-shell .py-lg-5{padding-top:1.5rem!important;padding-bottom:1.5rem!important;}
+.customer-shell .row>[class*="col-"]{width:100%;max-width:100%;flex:0 0 100%;}
+.customer-shell .row{--bs-gutter-x:.9rem;--bs-gutter-y:.9rem;}
+.customer-shell .surface{padding:1.1rem;border-radius:16px;box-shadow:0 5px 16px #123c3009;}
+.customer-shell .brand{font-size:1.35rem;gap:.5rem;}
+.customer-shell .brand-word{margin-left:0!important;color:var(--ink)!important;}
+.customer-shell .brand-word b{color:var(--green);}
+.customer-shell .brand-mark{width:34px;height:34px;border-radius:10px;margin:0;font-size:1.2rem;}
+.customer-shell .nav-owner{font-size:.8rem;white-space:nowrap;}
+.customer-shell .site-header{position:sticky;top:0;z-index:10;}
+.customer-shell .customer-signout{min-height:40px;padding:.45rem .65rem;gap:5px;font-size:.75rem;}
+.customer-shell .page-title{font-size:1.85rem;line-height:1.16;letter-spacing:-.045em;overflow-wrap:anywhere;}
+.customer-shell .form-surface{max-width:100%;}
+.customer-shell .form-control,.customer-shell .form-select{font-size:16px;border-radius:11px;min-height:48px;}
+.customer-shell .form-label{font-size:.9rem;}
+.customer-shell .btn{min-height:44px;border-radius:11px;gap:8px;font-size:.89rem;}
+.customer-shell .auth-panel{padding:1.5rem 1.25rem;}
+.customer-shell .auth-layout{max-width:100%;}
+.customer-shell .auth-layout .h3{font-size:1.7rem;}
+.customer-shell .auth-panel .section-tag{margin-bottom:.6rem;}
+.customer-shell .booking-summary{position:static;}
+.customer-shell .booking-qty{width:54px;padding:.35rem;text-align:center;min-width:0;}
+.customer-shell .booking-quantity{gap:.25rem;}
+.customer-shell .booking-quantity .btn{width:39px;min-height:44px;padding:0;font-size:1.1rem;}
+.customer-shell .booking-rate{gap:.55rem;}
+.customer-shell .booking-rate-info{min-width:0;overflow-wrap:anywhere;}
+.customer-shell .table-responsive{max-width:100%;overflow-x:auto;}
+.customer-shell .catalog-table th,.customer-shell .catalog-table td{padding:.7rem .35rem;font-size:.83rem;}
+.customer-shell .catalog-status{font-size:.76rem;}
+.customer-shell .app-footer{text-align:center;font-size:.74rem;padding-bottom:1rem!important;}
+.customer-shell .customer-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,var(--customer-width));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));background:white;border-top:1px solid #dce5df;box-shadow:0 -6px 24px #0b34290b;}
+.customer-nav-link{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:52px;text-decoration:none;color:#576b64;font-weight:600;font-size:.68rem;text-align:center;line-height:1.2;border-radius:10px;}
+.customer-nav-icon{display:grid;place-items:center;min-width:28px;height:27px;border-radius:9px;font-size:19px;}
+.customer-nav-link:hover,.customer-nav-link.is-active{color:#096b5c;}
+.customer-nav-link.is-active .customer-nav-icon{background:#e0eee7;color:#07594d;}
+.customer-nav-book .customer-nav-icon{width:36px;height:30px;background:#096b5c;color:white;font-size:20px;}
+.customer-nav-book.is-active .customer-nav-icon{background:#064d42;color:white;}
+.customer-nav-link.is-active{font-weight:750;}
+.customer-book-card{background:#10483f;color:white;padding:23px;border-radius:19px;}
+.customer-book-card p{color:#dbece6;}
+.customer-book-card .customer-book-icon{background:#22665a;color:#d7f3e7;width:44px;height:44px;display:grid;place-items:center;border-radius:13px;font-size:24px;}
+.customer-book-card .customer-hero-button{color:#10483f;background:#fff;border:0;justify-content:space-between;padding:12px 15px;}
+.customer-book-card .customer-hero-button:hover{background:#e7f4eb;}
+.customer-shell .customer-quick-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.customer-shell a.customer-quick-link{display:flex;flex-direction:column;gap:11px;color:var(--ink);text-decoration:none;padding:16px;}
+.customer-quick-link>span,.customer-feature-icon{width:40px;height:40px;background:#e4f1eb;color:var(--green);display:grid;place-items:center;border-radius:12px;font-size:20px;flex-shrink:0;}
+.customer-quick-link strong{font-size:.92rem;}
+.customer-quick-link:hover strong{text-decoration:underline;}
+.customer-shell .min-w-0{min-width:0;overflow-wrap:anywhere;}
+@media(max-width:359px){.customer-shell .app-width{padding-left:13px;padding-right:13px}.customer-nav-link{font-size:.62rem}.customer-shell .booking-quantity .btn{width:34px}.customer-shell .booking-qty{width:47px}.customer-shell .booking-rate-info{font-size:.85rem}.customer-shell .surface{padding:1rem}}
