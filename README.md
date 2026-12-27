@@ -36,6 +36,14 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 - Address and catalogue names/prices are stored as snapshots so later catalogue/address edits cannot change past orders.
 - Phase 4 builds on these immutable order records; configurable pickup capacity, invoices and PWA remain for future phases.
 
+## Business branding
+
+- Owner → **Business details** → Business / trading name controls the name displayed in both portals, login/registration, page titles, the customer install card, browser alert titles and the public PWA manifest. Before a name is saved, LaundryPro is the default. The header mark uses the first letter or number of the configured name. The existing app icon and colours remain unchanged.
+- Both portals, including login, display **Application developed by Paper Mug Lab** with a link to `https://papermuglab.com/`. The offline fallback uses generic copy and the credit without needing a database connection.
+- Renaming takes effect on the next page load; new invoice snapshots use saved settings as before, while historical invoices and receipts retain their original business details. Internal database names, cookie names, order references and CSV filename prefixes remain unchanged.
+- The dynamically generated public manifest exposes only the public trading name and installation metadata, not business contact details or account data. Its PWA identity, scope and start URL stay stable. The legacy static manifest URL is rewritten to the dynamic endpoint on Apache when mod_rewrite is enabled. Browsers/operating systems may keep old installed labels until manifest metadata refreshes; if necessary, remove and reinstall the app after the rename.
+- No new migration is required. Existing billing settings (migration 005) supply the name.
+
 ## Phase 7 — Notifications and installable customer app
 
 - Customers and the owner have a private notifications inbox, header bell with unread count, read/unread filters, pagination, mark-all-read and direct access to the associated order. Read state persists per account. The owner also has a sidebar shortcut.

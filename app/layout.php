@@ -14,7 +14,8 @@ function layout_icon(string $name): string {
     return '<i class="bi bi-'.e($icons[$name]??'circle').'" aria-hidden="true"></i>';
 }
 function layout_brand(): void {
-    ?><a class="brand" href="<?=e(url())?>"><span class="brand-mark" aria-hidden="true">L</span><span class="brand-word">Laundry<b>Pro</b></span></a><?php
+    $name=app_brand_name();
+    ?><a class="brand" href="<?=e(url())?>" title="<?=e($name)?>" aria-label="<?=e($name)?>"><span class="brand-mark" aria-hidden="true"><?=e(app_brand_initial($name))?></span><span class="brand-word"><?php if ($name===APP_DEFAULT_NAME): ?>Laundry<b>Pro</b><?php else: ?><?=e($name)?><?php endif; ?></span></a><?php
 }
 function layout_logout(string $class='btn btn-outline-secondary btn-sm'): void {
     ?><form action="<?=e(url('logout'))?>" method="post" class="m-0"><?=csrf_input()?><button class="<?=e($class)?>" type="submit"><?=layout_icon('logout')?> <span>Sign out</span></button></form><?php
@@ -75,7 +76,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title><?=e($title)?> · LaundryPro</title>
+<title><?=e($title)?> · <?=e(app_brand_name())?></title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" crossorigin="anonymous">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
@@ -84,7 +85,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="stylesheet" href="<?=e(asset('billing.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('notifications.css'))?>">
 <?php if (!$owner&&!$ownerLogin): ?>
-<link rel="manifest" href="<?=e($GLOBALS['config']['base_path'])?>/manifest.webmanifest">
+<link rel="manifest" href="<?=e(url('manifest'))?>">
 <meta name="theme-color" content="#10483f">
 <link rel="apple-touch-icon" href="<?=e(asset('icons/app-192.png'))?>">
 <script defer src="<?=e(asset('pwa.js'))?>"></script>
@@ -100,7 +101,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <?php if ($owner): ?><script defer src="<?=e(asset('admin.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><script defer src="<?=e(asset('reports.js'))?>"></script><?php endif; ?>
 </head>
-<body class="<?=e($layout)?>"<?php if (!$owner&&!$ownerLogin): ?> data-pwa-worker="<?=e($GLOBALS['config']['base_path'])?>/sw.js"<?php endif; ?>>
+<body class="<?=e($layout)?>" data-app-name="<?=e(app_brand_name())?>"<?php if (!$owner&&!$ownerLogin): ?> data-pwa-worker="<?=e($GLOBALS['config']['base_path'])?>/sw.js"<?php endif; ?>>
 <a class="visually-hidden-focusable skip" href="#main">Skip to content</a>
 <?php if ($owner): ?>
 <div class="owner-shell">
@@ -124,7 +125,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 }
 function page_footer(): void {
     $layout=$GLOBALS['lp_layout']??['type'=>'customer-app','customer'=>false,'route'=>'home'];
-    ?><footer class="container app-width py-4 small text-secondary app-footer"><span>LaundryPro &copy; <?=date('Y')?></span><?php if ($layout['type']==='owner-app'): ?><span>Owner workspace</span><?php endif; ?></footer>
+    ?><footer class="container app-width py-4 small text-secondary app-footer"><span class="app-footer-name"><?=e(app_brand_name())?> &copy; <?=date('Y')?></span><span class="app-developer-credit">Application developed by <a href="https://papermuglab.com/" target="_blank" rel="noopener noreferrer">Paper Mug Lab</a></span></footer>
     <?php if ($layout['customer']) customer_navigation($layout['route']); ?>
     </div><?php if ($layout['type']==='owner-app'): ?></div><?php endif; ?>
     </body></html><?php

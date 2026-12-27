@@ -17,7 +17,7 @@ function auth_view(string $route,array $errors,array $values): void {
 <div class="row g-4 g-lg-5 align-items-stretch">
 <?php if ($owner): ?><section class="col-lg-6"><div class="auth-hero h-100">
 <div class="hero-bubble" aria-hidden="true">✦</div>
-<p class="hero-kicker">LaundryPro for business</p>
+<p class="hero-kicker"><?=e(app_brand_name())?> for business</p>
 <h2 class="hero-title">A cleaner way to run your laundry.</h2>
 <p class="hero-copy">Manage your service catalogue and customer pickup requests from one secure workspace.</p>
 </div></section><?php endif; ?>
@@ -35,7 +35,7 @@ function auth_view(string $route,array $errors,array $values): void {
 <?php if (!$owner): ?><div class="form-check mb-4"><input class="form-check-input" id="remember" name="remember" type="checkbox" value="1" <?=!$errors || field('remember')==='1'?'checked':''?>><label class="form-check-label" for="remember">Keep me signed in on this device for 30 days</label></div><?php endif; ?>
 <button class="btn btn-primary w-100" type="submit"><?=$register?'Create account':'Sign in'?></button>
 </form>
-<p class="mt-4 mb-0 text-center"><?php if ($owner): ?><a href="<?=e(url('login'))?>">Customer sign in</a><?php elseif ($register): ?>Already registered? <a href="<?=e(url('login'))?>">Sign in</a><?php else: ?>New to LaundryPro? <a href="<?=e(url('register'))?>">Create account</a><?php endif; ?></p>
+<p class="mt-4 mb-0 text-center"><?php if ($owner): ?><a href="<?=e(url('login'))?>">Customer sign in</a><?php elseif ($register): ?>Already registered? <a href="<?=e(url('login'))?>">Sign in</a><?php else: ?>New to <?=e(app_brand_name())?>? <a href="<?=e(url('register'))?>">Create account</a><?php endif; ?></p>
 </div></section>
 </div></main>
 <?php page_footer();
@@ -52,7 +52,7 @@ function customer_dashboard(array $user,array $addresses): void {
         <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
     </section>
     <section class="surface lp-pwa-install mt-3" data-install-card hidden>
-        <div><h2 class="h6 fw-bold mb-1">LaundryPro on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
+        <div><h2 class="h6 fw-bold mb-1"><?=e(app_brand_name())?> on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
         <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
         <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
     </section>

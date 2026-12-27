@@ -123,3 +123,12 @@ check(notification_copy('unknown')===null,'Unknown kind is rejected');
 foreach (['0','1','123456789',(string)PHP_INT_MAX] as $id) check(notification_id_valid($id),'Valid notification ID');
 foreach (['-1','1.5','1e3','01','9999999999999999999','',null,[]] as $id) check(!notification_id_valid($id),'Reject invalid notification ID');
 echo "Notification kinds and ID validation passed.\n";
+
+require dirname(__DIR__) . '/app/branding.php';
+check(app_brand_initial('Paper Mug Lab')==='P','Configured brand initial');
+check(app_brand_initial('धुलाई')==='धु','Unicode brand initial');
+check(app_brand_initial('***')==='L','Safe brand initial fallback');
+$brandManifest=app_manifest('Pune & Sons <Laundry>');
+check($brandManifest['name']==='Pune & Sons <Laundry>'&&$brandManifest['short_name']===$brandManifest['name'],'Manifest uses full trading name');
+check($brandManifest['id']==='./'&&$brandManifest['scope']==='./','Rename retains PWA identity');
+echo "Branding and manifest checks passed.\n";

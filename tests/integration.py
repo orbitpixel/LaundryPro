@@ -386,7 +386,27 @@ document(customer,order_id,"invoice",404)
 document(customer,order_id,"receipt",404)
 assert "Enter a business name" in billing_settings_post(name="",phone="invalid")
 assert "Enter a valid business email" in billing_settings_post(email="invalid")
+# Before a trading name is saved, public pages and PWA use the default.
+manifest_guest, manifest_jar=client()
+assert "LaundryPro" in request(manifest_guest,"manifest")
+assert not any(c.name=="laundrypro_session" for c in manifest_jar)
+assert "LaundryPro" in request(guest,"login")
+assert "Application developed by" in request(guest,"login")
+assert "Paper Mug Lab" in request(guest,"owner-login")
 assert "Business details saved" in billing_settings_post()
+# All roles use the saved trading name; manifests contain no contact or billing data.
+import json
+for browser,route in [(guest,"login"),(guest,"owner-login"),(customer,"dashboard"),(owner,"admin")]:
+    branded=request(browser,route)
+    assert 'data-app-name="Test Laundry &amp; Care"' in branded
+    assert 'Test Laundry &amp; Care</title>' in branded
+    assert 'Application developed by <a href="https://papermuglab.com/"' in branded
+brand_manifest=json.loads(request(manifest_guest,"manifest"))
+assert brand_manifest["name"]==brand_manifest["short_name"]=="Test Laundry & Care"
+assert set(brand_manifest)=={"id","name","short_name","description","start_url","scope","display","background_color","theme_color","icons"}
+assert brand_manifest["id"]=="./" and brand_manifest["scope"]=="./"
+request(guest,"manifest",dict(),expected=405)
+
 assert "Needs issuance" in request(owner,"billing-documents&filter=missing")
 assert "Invoice and receipt issued" in issue(owner,order_id)
 invoice_number=f"INV-LP-{order_id:06d}"
@@ -410,6 +430,10 @@ assert "Available documents are already issued" in issue(owner,order_id)
 assert invoice==paper(document(customer,order_id,"invoice"))
 assert receipt==paper(document(customer,order_id,"receipt"))
 assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+assert json.loads(request(manifest_guest,"manifest"))["name"]=="Updated Laundry"
+assert 'data-app-name="Updated Laundry"' in request(customer,"dashboard")
+assert 'data-app-name="Updated Laundry"' in request(owner,"admin")
+
 assert invoice==paper(document(customer,order_id,"invoice")),"Issued invoice changed with business details"
 assert receipt==paper(document(customer,order_id,"receipt")),"Issued receipt changed with business details"
 assert "Invoice and receipt issued" in issue(owner,second)
@@ -437,6 +461,10 @@ assert "Cash" in paper(document(other,new_bill,"receipt"))
 assert "Updated Laundry" in paper(document(other,new_bill,"receipt"))
 assert "Changed After Confirmation" not in paper(document(other,new_bill,"receipt"))
 assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+assert json.loads(request(manifest_guest,"manifest"))["name"]=="Updated Laundry"
+assert 'data-app-name="Updated Laundry"' in request(customer,"dashboard")
+assert 'data-app-name="Updated Laundry"' in request(owner,"admin")
+
 # An issued invoice is retained and visibly voided on an eligible cancellation.
 void_order=make_order(other,other_address_id)
 assert "Order status updated" in status(owner,void_order,"placed","confirmed")
@@ -677,3 +705,16 @@ if os.environ.get("LP_TEST_APPLY_NOTIFICATIONS_MIGRATION")=="1":
     assert summary(other)["unread"]==0
     assert summary(customer)["session"]!=summary(other)["session"]
     print("Phase 7: additive upgrade, booking replay, notification delivery, ownership, CSRF/method checks, scoped read state, privacy and lifecycle passed.")
+
+# Custom names must remain plain text in HTML, JSON and all account portals.
+unusual="Pune & Sons <Laundry> धुलाई"
+assert "Business details saved" in billing_settings_post(name=unusual,address="99 Newly Updated Street")
+for browser,route in [(guest,"login"),(customer,"dashboard"),(owner,"admin")]:
+    branded=request(browser,route)
+    assert 'data-app-name="Pune &amp; Sons &lt;Laundry&gt; धुलाई"' in branded
+    assert unusual not in branded
+assert json.loads(request(manifest_guest,"manifest"))["name"]==unusual
+assert "Business details saved" in billing_settings_post(name="Updated Laundry",address="99 Newly Updated Street")
+assert invoice==paper(document(customer,order_id,"invoice"))
+assert receipt==paper(document(customer,order_id,"receipt"))
+print("Branding: fallback, public manifest privacy, stored business names, escaped HTML, live rename and immutable historical documents passed.")

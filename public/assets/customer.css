@@ -54,3 +54,6 @@
 .customer-quick-link:hover strong{text-decoration:underline;}
 .customer-shell .min-w-0{min-width:0;overflow-wrap:anywhere;}
 @media(max-width:359px){.customer-shell .app-width{padding-left:13px;padding-right:13px}.customer-nav-link{font-size:.62rem}.customer-shell .booking-quantity .btn{width:34px}.customer-shell .booking-qty{width:47px}.customer-shell .booking-rate-info{font-size:.85rem}.customer-shell .surface{padding:1rem}}
+
+.customer-shell .site-header .brand{flex:0 1 auto;}
+.customer-shell .app-developer-credit{margin-top:5px;}

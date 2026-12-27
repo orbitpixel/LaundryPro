@@ -44,7 +44,7 @@ function notifications_view(array $user,array $rows,int $page,int $pages,bool $u
         <?php if ($page<$pages): ?><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('notifications',['filter'=>$unread?'unread':'all','page'=>$page+1]))?>">Next</a><?php else: ?><span></span><?php endif; ?>
     </nav><?php endif; ?>
     <section class="surface lp-notice-preferences mt-3" data-notice-preferences hidden>
-        <div><h2 class="h6 mb-1">Browser alerts</h2><p class="text-secondary small mb-2">Optional generic alerts while LaundryPro is open. Your order details stay inside the app.</p><p class="text-secondary small mb-0" data-notice-permission role="status"></p></div>
+        <div><h2 class="h6 mb-1">Browser alerts</h2><p class="text-secondary small mb-2">Optional generic alerts while <?=e(app_brand_name())?> is open. Your order details stay inside the app.</p><p class="text-secondary small mb-0" data-notice-permission role="status"></p></div>
         <button class="btn btn-outline-secondary btn-sm" type="button" data-notice-enable>Enable browser alerts</button>
     </section>
     <?php endif; ?>

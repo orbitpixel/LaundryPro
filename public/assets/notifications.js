@@ -11,7 +11,8 @@
     const permission=prefs?.querySelector('[data-notice-permission]');
     const supported=window.isSecureContext && 'Notification' in window;
     let stopped=false, busy=false;
-    const alertText='You have a new update. Open LaundryPro to review it.';
+    const appName=document.body.dataset.appName||'LaundryPro';
+    const alertText='You have a new update. Open '+appName+' to review it.';
     const newer=(a,b)=>a.length>b.length||(a.length===b.length&&a>b);
     const updateBadge=n=>{
         count.hidden=n===0;
@@ -38,9 +39,9 @@
         try{
             const registration='serviceWorker' in navigator?await navigator.serviceWorker.getRegistration():null;
             if(registration?.active){
-                await registration.showNotification('LaundryPro',{body:alertText,tag:'laundrypro-update'});
+                await registration.showNotification(appName,{body:alertText,tag:'laundrypro-update'});
             }else{
-                const notice=new Notification('LaundryPro',{body:alertText,tag:'laundrypro-update'});
+                const notice=new Notification(appName,{body:alertText,tag:'laundrypro-update'});
                 notice.onclick=()=>{notice.close();window.focus();location.href=bell.href;};
             }
         }catch(_){/* Inbox remains the authoritative channel. */}
