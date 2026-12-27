@@ -42,3 +42,23 @@ foreach ([['7'=>'-1'],['7'=>'1.5'],['7'=>'100'],['7'=>['x']],['bad'=>'1'],['7'=>
     check((bool)$errors,'Reject malformed, empty or excessive quantities');
 }
 echo "Booking checks passed.\n";
+
+require dirname(__DIR__) . '/app/order_management.php';
+check(order_next_states('placed')===['confirmed','cancelled'],'Initial transitions');
+check(order_next_states('ready')===['delivered'],'Ready may only be delivered');
+check(order_next_states('delivered')===[]&&order_next_states('cancelled')===[],'Terminal statuses cannot be reopened');
+check(!order_payable('placed')&&!order_payable('cancelled')&&order_payable('confirmed'),'Payments are available only after confirmation');
+check(order_payment_status(['status'=>'placed','total_amount'=>'0.00'],null)==='free','Free orders need no payment');
+check(order_payment_status(['status'=>'cancelled','total_amount'=>'10.00'],null)==='cancelled','Cancelled orders cannot be paid');
+check(payment_utr('012345678901')==='012345678901','Keep leading zeros in UPI reference');
+foreach (['', '000000000000','12345','1234567890123','ABCDEFGHIJKL','12345678901x'] as $bad) check(payment_utr($bad)===null,'Reject malformed UPI reference');
+check(payment_id_valid('demo.test@bank')&&!payment_id_valid('upi://pay?pa=evil')&&!payment_id_valid('too many spaces@bank'),'Validate UPI address');
+$uri=payment_uri('demo.test@bank','Sample Laundry','136.50',42);
+check($uri==='upi://pay?pa=demo.test%40bank&pn=Sample%20Laundry&am=136.50&cu=INR&tn=LP-000042','Exact immutable amount and order reference in UPI URI');
+$matrix=lp_qr_matrix($uri);
+check(count($matrix)===57&&count($matrix[0])===57,'Version 10 QR dimensions');
+check(count(lp_qr_codewords($uri))===346,'QR interleaved codeword count');
+check(count(lp_qr_codewords(str_repeat('x',LP_QR_MAX_BYTES)))===346,'QR maximum byte capacity');
+try {lp_qr_codewords(str_repeat('x',LP_QR_MAX_BYTES+1));throw new RuntimeException('Expected oversize QR to fail');} catch (InvalidArgumentException $ex) {}
+check(str_contains(lp_qr_svg($uri),'viewBox="0 0 65 65"'),'Four-module quiet zone');
+echo "Order transition, money, UPI reference and local QR checks passed.\n";

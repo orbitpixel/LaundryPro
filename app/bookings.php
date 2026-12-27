@@ -158,18 +158,27 @@ function booking_create(int $userId,string $token,array $values,array $quote): i
     }
 }
 
-function booking_orders(array $user,int $page): array {
+function booking_orders(array $user,int $page,string $filter=''): array {
     $owner = $user['role']==='owner';
-    $where = $owner ? '' : ' WHERE o.user_id=?';
-    $args = $owner ? [] : [(int)$user['id']];
-    $stmt = db()->prepare('SELECT COUNT(*) FROM laundry_orders o'.$where);
+    $ready=operations_ready();
+    $join=$ready?' LEFT JOIN laundry_payments p ON p.order_id=o.id':'';
+    $conditions=$owner?[]:['o.user_id=?'];
+    $args=$owner?[]:[(int)$user['id']];
+    $paymentState="CASE WHEN o.status='cancelled' THEN 'cancelled' WHEN o.total_amount=0 THEN 'free' ELSE COALESCE(p.state,'unpaid') END";
+    if ($ready&&$owner&&in_array($filter,['unpaid','pending','paid'],true)) {
+        $conditions[]="($paymentState)=?";
+        $args[]=$filter;
+    }
+    $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
+    $stmt = db()->prepare('SELECT COUNT(*) FROM laundry_orders o'.$join.$where);
     $stmt->execute($args);
     $count = (int)$stmt->fetchColumn();
     $pages = max(1,(int)ceil($count/25));
     $page = min(max(1,$page),$pages);
     $offset = ($page-1)*25;
-    $stmt = db()->prepare('SELECT o.id,o.pickup_label,o.pickup_date,o.pickup_slot,o.status,o.total_quantity,o.total_amount,u.name customer_name
-        FROM laundry_orders o JOIN users u ON u.id=o.user_id'.$where.' ORDER BY o.id DESC LIMIT 25 OFFSET '.$offset);
+    $select=$ready?", $paymentState payment_state,p.method payment_method":", NULL payment_state,NULL payment_method";
+    $stmt = db()->prepare('SELECT o.id,o.pickup_label,o.pickup_date,o.pickup_slot,o.status,o.total_quantity,o.total_amount,u.name customer_name'.$select.'
+        FROM laundry_orders o JOIN users u ON u.id=o.user_id'.$join.$where.' ORDER BY o.id DESC LIMIT 25 OFFSET '.$offset);
     $stmt->execute($args);
     return [$stmt->fetchAll(),$page,$pages];
 }

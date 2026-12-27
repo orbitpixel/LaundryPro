@@ -90,6 +90,25 @@ async function checkOverflow(page,label) {
         const columns=await customer.locator('[data-booking-form] > .row > div').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,top:n.getBoundingClientRect().top})));
         assert.ok(columns.length===2&&Math.abs(columns[0].width-columns[1].width)<2&&columns[1].top>columns[0].top,'Booking is single column');
         await customer.screenshot({path:path.join(out,'customer-booking.png'),fullPage:true});
-        console.log('Browser checks: owner desktop, drawer, customer 480px desktop shell, mobile navigation and quantity calculation passed.');
+        await customer.locator('#address_id').selectOption({index:1});
+        await customer.locator('#pickup_slot').selectOption('morning');
+        await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='order-detail'),customer.locator('[data-booking-submit]').click()]);
+        const orderId=new URL(customer.url()).searchParams.get('id');
+        await customer.locator('input[name="method"][value="upi"]').check();
+        await Promise.all([customer.waitForNavigation(),customer.getByRole('button',{name:'Select payment method'}).click()]);
+        assert.equal(await customer.locator('.payment-qr').count(),0,'No QR before confirmation');
+        await owner.setViewportSize({width:1440,height:1000});
+        await owner.goto(base+'order-detail&id='+orderId,{waitUntil:'domcontentloaded'});
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Confirm pickup'}).click()]);
+        await customer.reload({waitUntil:'domcontentloaded'});
+        const qr=customer.locator('.payment-qr');
+        await qr.waitFor({state:'visible'});
+        await customer.waitForFunction(()=>document.querySelector('.payment-qr')?.naturalWidth>0);
+        assert.ok((await qr.getAttribute('src')).startsWith('data:image/svg+xml;base64,'));
+        assert.ok((await customer.getByRole('link',{name:'Open UPI app on this phone'}).getAttribute('href')).startsWith('upi://pay?'));
+        await checkOverflow(customer,'Customer UPI QR');
+        await customer.screenshot({path:path.join(out,'customer-upi-payment.png'),fullPage:true});
+        await owner.screenshot({path:path.join(out,'admin-order-management.png'),fullPage:true});
+        console.log('Browser checks: owner desktop, drawer, customer mobile shell, navigation, quantity calculation, order confirmation and local UPI QR passed.');
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

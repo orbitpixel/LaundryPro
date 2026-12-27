@@ -8,6 +8,8 @@ require dirname(__DIR__) . '/app/catalog.php';
 require dirname(__DIR__) . '/app/catalog_views.php';
 require dirname(__DIR__) . '/app/bookings.php';
 require dirname(__DIR__) . '/app/booking_views.php';
+require dirname(__DIR__) . '/app/order_management.php';
+require dirname(__DIR__) . '/app/order_management_views.php';
 
 try {
     start_web_session();
@@ -168,6 +170,41 @@ try {
             }
             booking_form($user,address_list($userId),catalog_customer_prices(),$values,$errors);
         }
+    } elseif ($route === 'payment-settings') {
+        $user = require_role('owner');
+        if (!booking_ready() || !operations_ready()) operations_migration_view($user);
+        else {
+            $values=payment_settings();
+            if ($post) {
+                [$values,$errors]=payment_settings_values();
+                if (!$errors) {
+                    payment_settings_save((int)$user['id'],$values);
+                    flash('Payment settings saved.');
+                    redirect('payment-settings');
+                }
+            }
+            payment_settings_view($user,$values,$errors);
+        }
+    } elseif ($route === 'order-action') {
+        if (!$post) { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
+        if (!$user) { http_response_code(403); exit('Sign in required.'); }
+        $action=field('action');
+        if (!in_array($action,$user['role']==='owner'?['status','verify','reject','reset']:['select','submit'],true)) {
+            http_response_code(403); exit('Action not allowed.');
+        }
+        if (!booking_ready() || !operations_ready()) operations_migration_view($user);
+        else {
+            $id=catalog_id(field('id'));
+            if (!$id || !booking_order($user,$id)) { http_response_code(404); exit('Order not found.'); }
+            $input=[];
+            foreach (['current','next','reason','confirm','method','utr'] as $key) $input[$key]=field($key);
+            try {
+                flash(order_action($user,$id,$action,$input));
+            } catch (DomainException $ex) {
+                flash($ex->getMessage(),'warning');
+            }
+            redirect('order-detail',['id'=>$id]);
+        }
     } elseif ($route === 'orders' || $route === 'order-detail') {
         if (!$user) { flash('Please sign in to continue.','info'); redirect('login'); }
         if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
@@ -176,8 +213,10 @@ try {
         } elseif ($route === 'orders') {
             $pageRaw = $_GET['page'] ?? '1';
             $page = is_string($pageRaw) ? (catalog_id($pageRaw) ?? 1) : 1;
-            [$orders,$page,$pages] = booking_orders($user,$page);
-            booking_list_view($user,$orders,$page,$pages);
+            $filterRaw=$_GET['payment']??'';
+            $filter=$user['role']==='owner'&&is_string($filterRaw)&&in_array($filterRaw,['unpaid','pending','paid'],true)&&operations_ready()?$filterRaw:'';
+            [$orders,$page,$pages] = booking_orders($user,$page,$filter);
+            booking_list_view($user,$orders,$page,$pages,$filter);
         } else {
             $idRaw = $_GET['id'] ?? '';
             $id = is_string($idRaw) ? catalog_id($idRaw) : null;
