@@ -8,8 +8,15 @@ const base = 'http://127.0.0.1:8000/index.php?r=';
 const out = path.join(__dirname,'..','ui-test-output');
 fs.mkdirSync(out,{recursive:true});
 const password = 'test-password-123';
+async function checkTypography(page,selector='body') {
+    assert.equal(await page.locator('link[href*="family=Plus+Jakarta+Sans"]').count(),1,'Shared font stylesheet loaded once');
+    const family=await page.locator(selector).first().evaluate(node=>getComputedStyle(node).fontFamily);
+    assert.match(family,/^"?Plus Jakarta Sans"?,/,'Shared typography: '+selector);
+}
 async function login(page,route,phone) {
     await page.goto(base+route,{waitUntil:'domcontentloaded'});
+    await checkTypography(page);
+    await checkTypography(page,'#phone');
     await page.locator('#phone').fill(phone);
     await page.locator('#password').fill(password);
     await Promise.all([page.waitForURL(url=>!url.searchParams.get('r')?.includes('login')),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
@@ -29,6 +36,7 @@ async function checkOverflow(page,label) {
         await owner.locator('.owner-dashboard').waitFor();
         await owner.locator('.owner-overview-grid').waitFor();
         await owner.evaluate(()=>document.fonts.ready);
+        await checkTypography(owner);
         assert.ok((await owner.locator('body').getAttribute('class')).split(' ').includes('owner-app'));
         assert.ok(await owner.locator('.owner-sidebar').boundingBox(),'Desktop sidebar visible');
         await checkOverflow(owner,'Owner dashboard desktop');
@@ -53,6 +61,9 @@ async function checkOverflow(page,label) {
         const shell=customer.locator('.customer-shell');
         const nav=customer.locator('.customer-nav');
         await nav.waitFor();
+        await checkTypography(customer);
+        await checkTypography(customer,'.customer-nav-link');
+        assert.equal(await customer.locator('link[href*="admin.css"]').count(),0,'Customer retains separate theme');
         assert.ok((await shell.boundingBox()).width<=481,'Customer remains phone width on desktop');
         assert.equal(await customer.locator('.owner-sidebar').count(),0);
         assert.ok((await nav.boundingBox()).width<=481);
