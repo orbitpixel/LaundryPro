@@ -74,7 +74,7 @@ async function checkOverflow(page,label) {
         await checkOverflow(customer,'Customer mobile');
         await customer.screenshot({path:path.join(out,'customer-mobile.png'),fullPage:true});
         await customer.goto(base+'address-edit',{waitUntil:'domcontentloaded'});
-        await customer.locator('#label').fill('Browser test');
+        await customer.locator('#label').fill('10 Preview');
         await customer.locator('#address_line').fill('10 Preview Street');
         await customer.locator('#locality').fill('Preview Area');
         await customer.locator('#city').fill('Pune');
@@ -90,7 +90,7 @@ async function checkOverflow(page,label) {
         const columns=await customer.locator('[data-booking-form] > .row > div').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,top:n.getBoundingClientRect().top})));
         assert.ok(columns.length===2&&Math.abs(columns[0].width-columns[1].width)<2&&columns[1].top>columns[0].top,'Booking is single column');
         await customer.screenshot({path:path.join(out,'customer-booking.png'),fullPage:true});
-        await customer.locator('#address_id').selectOption({index:1});
+        await customer.locator('#address_id').selectOption({label:'10 Preview — 10 Preview Street, Preview Area, Pune 411001'});
         await customer.locator('#pickup_slot').selectOption('morning');
         await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='order-detail'),customer.locator('[data-booking-submit]').click()]);
         const orderId=new URL(customer.url()).searchParams.get('id');
@@ -112,6 +112,7 @@ async function checkOverflow(page,label) {
         // Phase 5: real mobile invoice and verified payment receipt; print without using a bank app.
         await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='billing-document'),customer.locator('.billing-document-link[href*="type=invoice"]').click()]);
         await customer.locator('.billing-paper').waitFor();
+        assert.deepEqual(await customer.locator('.billing-pickup-address span').allTextContents(),['10 Preview Street','Preview Area','Pune, Maharashtra - 411001'],'Invoice prints the postal address once without the alias');
         await customer.getByRole('button',{name:'Print / save as PDF'}).waitFor({state:'visible'});
         assert.match(await customer.locator('.billing-number').textContent(),/^INV-LP-/);
         await checkOverflow(customer,'Customer mobile invoice');
@@ -135,6 +136,7 @@ async function checkOverflow(page,label) {
         await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Verify UPI payment'}).click()]);
         await Promise.all([owner.waitForURL(url=>url.searchParams.get('r')==='billing-document'),owner.locator('.billing-document-link[href*="type=receipt"]').click()]);
         await owner.locator('.billing-paper').waitFor();
+        assert.deepEqual(await owner.locator('.billing-pickup-address span').allTextContents(),['10 Preview Street','Preview Area','Pune, Maharashtra - 411001'],'Receipt prints the postal address once without the alias');
         await checkOverflow(owner,'Owner receipt');
         await owner.screenshot({path:path.join(out,'admin-receipt.png'),fullPage:true});
         await owner.emulateMedia({media:'print'});
