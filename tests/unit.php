@@ -72,3 +72,45 @@ check(!$billErrors&&$bill['business_name']==='Test Laundry'&&$bill['business_add
 [, $billErrors]=billing_settings_validate(['business_name'=>['bad'],'business_address'=>'','business_phone'=>'abc','business_email'=>'bad']);
 check(count($billErrors)===4,'Reject empty or malformed business details');
 echo "Billing number and business details checks passed.\n";
+
+require dirname(__DIR__) . '/app/reports.php';
+$originalTz=date_default_timezone_get();
+date_default_timezone_set('Asia/Kolkata');
+$reportToday=new DateTimeImmutable('2024-06-20');
+$r=report_range(['preset'=>'today'],$reportToday);
+check($r['from']==='2024-06-20'&&$r['to']==='2024-06-20'&&$r['days']===1,'Today preset is a single local calendar date');
+$r=report_range(['preset'=>'custom','from'=>'2024-06-15','to'=>'2024-06-15'],$reportToday);
+check($r['start_utc']==='2024-06-14 18:30:00'&&$r['end_utc']==='2024-06-15 18:30:00','Report date bounds are half-open UTC in IST');
+check(report_range(['preset'=>'7d'],$reportToday)['days']===7,'Last 7 days is inclusive');
+check(report_range(['preset'=>'30d'],$reportToday)['days']===30,'Last 30 days is inclusive');
+check(report_range(['preset'=>'month'],$reportToday)['from']==='2024-06-01','This month starts on first local day');
+foreach ([
+    ['preset'=>'custom','from'=>'2024-02-30','to'=>'2024-06-15'],
+    ['preset'=>'custom','from'=>'2024-06-15','to'=>'2024-06-14'],
+    ['preset'=>'custom','from'=>'2023-01-01','to'=>'2024-06-15'],
+    ['preset'=>'custom','from'=>['2024-06-15'],'to'=>'2024-06-16'],
+    ['preset'=>'custom','from'=>'2024-06-15','to'=>'2024-06-21'],
+    ['preset'=>'not-a-preset']
+] as $bad) {
+    try { report_range($bad,$reportToday);throw new RuntimeException('Expected invalid report dates to fail.'); } catch (DomainException $ex) {}
+}
+$daily=report_period_buckets(report_range(['preset'=>'30d'],$reportToday));
+check($daily['kind']==='daily'&&count($daily['buckets'])===30,'Daily trend buckets');
+$weekly=report_period_buckets(report_range(['preset'=>'custom','from'=>'2024-04-01','to'=>'2024-06-20'],$reportToday));
+check($weekly['kind']==='weekly'&&$weekly['buckets'][count($weekly['buckets'])-1]['to']==='2024-06-20','Weekly buckets respect partial last period');
+$monthly=report_period_buckets(report_range(['preset'=>'custom','from'=>'2024-01-15','to'=>'2024-06-16'],$reportToday));
+check($monthly['kind']==='monthly'&&count($monthly['buckets'])===6&&$monthly['buckets'][0]['from']==='2024-01-15'&&$monthly['buckets'][5]['to']==='2024-06-16','Monthly partial periods');
+foreach ([$daily,$weekly,$monthly] as $series) for ($i=1;$i<count($series['buckets']);$i++) {
+    check($series['buckets'][$i-1]['end_utc']===$series['buckets'][$i]['start_utc'],'Report buckets have no gaps or overlap');
+}
+date_default_timezone_set('America/New_York');
+$dst=report_range(['preset'=>'custom','from'=>'2024-03-10','to'=>'2024-03-10'],new DateTimeImmutable('2024-03-11'));
+check($dst['start_utc']==='2024-03-10 05:00:00'&&$dst['end_utc']==='2024-03-11 04:00:00','DST-local calendar day has correct UTC boundaries');
+date_default_timezone_set($originalTz);
+check(report_decimal('12345678901234567890.1200')==='12345678901234567890.12','Preserve large exact report decimals');
+check(report_money('12345678901234567890.12')==='₹12,345,678,901,234,567,890.12','Format large totals without floats');
+foreach (['=1+1','+SUM(1)','-2','@HYPERLINK','  =1+1',"\tNormal","＝1+1"] as $unsafe) {
+    check(report_csv_cell($unsafe)==="'".$unsafe,'CSV formula protection');
+}
+check(report_csv_cell('Wash & Fold')==='Wash & Fold'&&report_csv_cell('123.45')==='123.45','Preserve normal CSV values');
+echo "Report calendar bounds, trend buckets, exact amounts and CSV security checks passed.\n";

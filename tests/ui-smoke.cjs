@@ -147,6 +147,33 @@ async function checkOverflow(page,label) {
         assert.match(await customer.locator('.billing-number').textContent(),/^RCP-LP-/);
         await checkOverflow(customer,'Customer mobile receipt');
         await customer.screenshot({path:path.join(out,'customer-receipt.png'),fullPage:true});
-        console.log('Browser checks: owner/customer layouts, booking, local UPI QR, payment verification, invoice/receipt rendering and print-to-PDF passed.');
+        // Phase 6: report charts, date controls, export and responsive owner layout.
+        await owner.goto(base+'reports',{waitUntil:'domcontentloaded'});
+        await owner.locator('.reports-page').waitFor();
+        await owner.waitForFunction(()=>Array.from(document.querySelectorAll('.report-canvas')).length===2&&Array.from(document.querySelectorAll('.report-canvas')).every(el=>el.dataset.rendered==='true'));
+        assert.equal(await owner.locator('.report-canvas').count(),2);
+        assert.match(await owner.locator('[data-report-metric="received"]').textContent(),/^₹/);
+        assert.equal(await owner.locator('[data-report-trend-details]').getAttribute('open'),null);
+        await owner.getByText('View trend data',{exact:false}).click();
+        assert.ok(await owner.locator('.report-trend-table').isVisible(),'Accessible exact trend data');
+        await owner.getByText('View trend data',{exact:false}).click();
+        await checkOverflow(owner,'Reports desktop');
+        await owner.screenshot({path:path.join(out,'admin-reports-desktop.png'),fullPage:true});
+        const [download]=await Promise.all([owner.waitForEvent('download'),owner.getByRole('link',{name:'Export orders'}).click()]);
+        assert.match(download.suggestedFilename(),/^laundrypro-orders-.*\.csv$/);
+        const downloaded=fs.readFileSync(await download.path(),'utf8');
+        assert.ok(downloaded.includes('Order reference')&&downloaded.includes('Order total INR'),'Order CSV download');
+        await owner.getByRole('link',{name:'Today',exact:true}).click();
+        await owner.locator('.reports-page').waitFor();
+        assert.equal(await owner.locator('[data-report-point]').count(),1);
+        await owner.locator('#report-from').fill('2024-06-15');
+        await owner.locator('#report-to').fill('2024-06-16');
+        await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Apply dates'}).click()]);
+        assert.equal(await owner.locator('[data-report-point]').count(),2);
+        assert.equal((await owner.locator('[data-report-metric="received"]').textContent()).trim(),'₹599.94');
+        await owner.setViewportSize({width:390,height:844});
+        await checkOverflow(owner,'Reports mobile');
+        await owner.screenshot({path:path.join(out,'admin-reports-mobile.png'),fullPage:true});
+        console.log('Browser checks: owner/customer UI, booking, payments, invoice/receipt PDFs, reports charts, date filters and CSV download passed.');
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

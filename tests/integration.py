@@ -459,3 +459,134 @@ if upgrade:
     assert before==test_db_sql(document_counts),"Reapplying billing migration changed documents"
     assert invoice==paper(document(customer,order_id,"invoice"))
 print("Phase 5: existing-data upgrade, settings, account/CSRF isolation, immutable invoice and receipt snapshots, idempotent issuance, payment verification, zero-charge and void cases passed.")
+
+# Phase 6: reporting authorization, valid ranges, exact totals, CSV and timezone boundaries.
+import csv
+import io
+from decimal import Decimal
+
+def report_page(browser, from_date=None, to_date=None, expected=200):
+    route="reports"
+    if from_date is not None:
+        route += f"&preset=custom&from={from_date}&to={to_date}"
+    return request(browser,route,expected=expected)
+
+def metric(html, key):
+    return html_lib.unescape(re.search(r'data-report-metric="'+re.escape(key)+r'">([^<]+)',html).group(1))
+
+def csv_report(browser, kind, from_date, to_date, expected=200):
+    route=f"reports-export&type={kind}&preset=custom&from={from_date}&to={to_date}"
+    if expected!=200:
+        return request(browser,route,expected=expected)
+    url=BASE+"?"+route.replace("reports-export","r=reports-export",1)
+    response=browser.open(url)
+    assert response.code==200 and response.headers.get_content_type()=="text/csv"
+    assert f'laundrypro-{kind}-{from_date}-to-{to_date}.csv' in response.headers["Content-Disposition"]
+    raw=response.read()
+    assert raw.startswith(b"\xef\xbb\xbf"),"CSV should be UTF-8 with BOM"
+    return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+
+request(customer,"reports",expected=403)
+request(customer,"reports-export&type=orders&preset=today",expected=403)
+request(guest,"reports") # Not signed in: redirected to owner login.
+assert "Owner sign in" in request(guest,"reports") or "owner" in request(guest,"reports").lower()
+request(owner,"reports",dict(csrf=csrf(request(owner,"admin"))),expected=405)
+request(owner,"reports-export&type=orders&preset=today",dict(csrf=csrf(request(owner,"admin"))),expected=405)
+assert "valid dates" in report_page(owner,"2024-02-30","2024-03-01",400)
+assert "valid dates" in report_page(owner,"2024-06-15","2024-06-14",400)
+assert "366 days or fewer" in report_page(owner,"2024-01-01","2025-01-01",400)
+assert "valid dates" in request(owner,"reports&preset=custom&from%5B%5D=2024-06-15&to=2024-06-16",expected=400)
+request(owner,"reports&preset=invalid",expected=400)
+request(owner,"reports-export&type=invalid&preset=today",expected=404)
+csv_report(owner,"orders","2024-02-30","2024-03-01",400)
+assert "Reports &amp; analytics" in report_page(owner)
+assert "Verified collections" in report_page(owner)
+assert "reports.css" not in request(customer,"dashboard")
+assert "reports.js" not in request(customer,"dashboard")
+
+# On the disposable CI database only, build a known reporting cohort through
+# normal booking/payment actions, then move its timestamps to historical UTC
+# boundaries. All production report routes are read-only.
+if upgrade:
+    historical_paid=make_order(other,other_address_id)
+    assert "Payment method selected" in action(other,historical_paid,"select",method="cash")
+    assert "Order status updated" in status(owner,historical_paid,"placed","confirmed")
+    assert "Payment verified" in action(owner,historical_paid,"verify",method="cash",confirm="1")
+    for old,new in [("confirmed","collected"),("collected","processing"),("processing","ready"),("ready","delivered")]:
+        assert "Order status updated" in status(owner,historical_paid,old,new)
+
+    pending=make_order(other,other_address_id)
+    assert "Payment method selected" in action(other,pending,"select",method="upi")
+    assert "Order status updated" in status(owner,pending,"placed","confirmed")
+    assert "Reference submitted" in action(other,pending,"submit",utr="222333444555")
+
+    cancelled_report=make_order(other,other_address_id)
+    assert "Order status updated" in status(owner,cancelled_report,"placed","cancelled",reason="Test cancellation",confirm="1")
+    unpaid_report=make_order(other,other_address_id)
+
+    paid_elsewhere=make_order(other,other_address_id)
+    assert "Payment method selected" in action(other,paid_elsewhere,"select",method="upi")
+    assert "Order status updated" in status(owner,paid_elsewhere,"placed","confirmed")
+    assert "Reference submitted" in action(other,paid_elsewhere,"submit",utr="333444555666")
+    assert "Payment verified" in action(owner,paid_elsewhere,"verify",method="upi",utr="333444555666",confirm="1")
+
+    # MySQL CLI session has its own timezone; explicitly set UTC for TIMESTAMP.
+    # June 15 in IST spans June 14 18:30:00 UTC to June 15 18:30:00 UTC (exclusive).
+    sql=f"""
+    SET time_zone='+00:00';
+    UPDATE laundry_orders SET created_at='2024-06-14 18:30:00' WHERE id={historical_paid};
+    UPDATE laundry_orders SET created_at='2024-06-15 18:29:59' WHERE id={pending};
+    UPDATE laundry_orders SET created_at='2024-06-15 12:00:00' WHERE id={cancelled_report};
+    UPDATE laundry_orders SET created_at='2024-06-15 10:00:00' WHERE id={unpaid_report};
+    UPDATE laundry_orders SET created_at='2024-06-14 18:29:59' WHERE id={paid_elsewhere};
+    UPDATE laundry_payments SET verified_at='2024-06-15 18:30:00' WHERE order_id={historical_paid};
+    UPDATE laundry_payments SET verified_at='2024-06-14 18:30:00' WHERE order_id={paid_elsewhere};
+    UPDATE laundry_receipts SET verified_at='2024-06-15 18:30:00' WHERE order_id={historical_paid};
+    UPDATE laundry_receipts SET verified_at='2024-06-14 18:30:00' WHERE order_id={paid_elsewhere};
+    """
+    test_db_sql(sql)
+    tracked="SELECT (SELECT COUNT(*) FROM laundry_orders),(SELECT SUM(total_amount) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT SUM(amount) FROM laundry_payments WHERE state='paid'),(SELECT COUNT(*) FROM laundry_invoices),(SELECT COUNT(*) FROM laundry_receipts),(SELECT COUNT(*) FROM laundry_order_events)"
+    before=test_db_sql(tracked)
+    june15=report_page(owner,"2024-06-15","2024-06-15")
+    expected={"received":"₹299.97","booked":"₹899.91","outstanding":"₹599.94","orders":"4",
+              "unpaid":"₹299.97","pending":"₹299.97","pending-count":"1","new-customers":"0",
+              "ordering-customers":"1","repeat-customers":"1","garments":"9","avg-value":"₹299.97"}
+    for key,value in expected.items(): assert metric(june15,key)==value,(key,metric(june15,key),value)
+    assert 'data-report-method="cash">₹0.00' in june15
+    assert 'data-report-method="upi">₹299.97' in june15
+    for state,count in [("placed",1),("confirmed",1),("delivered",1),("cancelled",1)]:
+        assert f'data-report-status="{state}">{count}<' in june15
+    assert 'data-orders="4" data-collections="299.97"' in june15
+    june16=report_page(owner,"2024-06-16","2024-06-16")
+    assert metric(june16,"orders")=="0" and metric(june16,"received")=="₹299.97" and metric(june16,"booked")=="₹0.00"
+    june14=report_page(owner,"2024-06-14","2024-06-14")
+    assert metric(june14,"orders")=="1" and metric(june14,"received")=="₹0.00"
+    empty=report_page(owner,"2024-06-17","2024-06-17")
+    assert metric(empty,"orders")=="0" and metric(empty,"received")=="₹0.00"
+    assert "No non-cancelled service bookings" in empty
+    order_rows=csv_report(owner,"orders","2024-06-15","2024-06-15")
+    assert len(order_rows)==4
+    refs={r["Order reference"] for r in order_rows}
+    assert refs=={f"LP-{oid:06d}" for oid in [historical_paid,pending,cancelled_report,unpaid_report]}
+    assert f"LP-{paid_elsewhere:06d}" not in refs
+    assert all(r["Timezone"]=="Asia/Kolkata" for r in order_rows)
+    assert any(r["Booked at (local)"]=="2024-06-15 00:00:00" for r in order_rows)
+    assert any(r["Booked at (local)"]=="2024-06-15 23:59:59" for r in order_rows)
+    assert all("Customer" not in key and "Phone" not in key for key in order_rows[0])
+    payment_rows=csv_report(owner,"payments","2024-06-15","2024-06-15")
+    assert len(payment_rows)==1 and payment_rows[0]["Order reference"]==f"LP-{paid_elsewhere:06d}"
+    assert payment_rows[0]["Method"]=="UPI" and payment_rows[0]["Verified received INR"]=="299.97"
+    assert payment_rows[0]["Verified at (local)"]=="2024-06-15 00:00:00"
+    assert "UTR" not in payment_rows[0] and "Customer" not in payment_rows[0]
+    cash_rows=csv_report(owner,"payments","2024-06-16","2024-06-16")
+    assert len(cash_rows)==1 and cash_rows[0]["Method"]=="Cash" and cash_rows[0]["Order reference"]==f"LP-{historical_paid:06d}"
+    for kind in ["services","items"]:
+        rows=csv_report(owner,kind,"2024-06-15","2024-06-15")
+        assert sum(int(r["Garments"]) for r in rows)==9
+        assert sum(Decimal(r["Booked value INR"]) for r in rows)==Decimal("899.91")
+    trend=csv_report(owner,"trend","2024-06-15","2024-06-16")
+    assert len(trend)==2 and trend[0]["Pickup requests"]=="4" and trend[1]["Pickup requests"]=="0"
+    assert all(r["Verified received INR"]=="299.97" for r in trend)
+    assert csv_report(owner,"orders","2024-06-17","2024-06-17")==[]
+    assert before==test_db_sql(tracked),"Report access must not change business records"
+print("Phase 6: owner-only reports and CSVs, validated date ranges, IST boundaries, independent collections, cancellation exclusion, exact totals, empty periods and read-only behavior passed.")
