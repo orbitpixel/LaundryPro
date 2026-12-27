@@ -6,6 +6,8 @@ require dirname(__DIR__) . '/app/addresses.php';
 require dirname(__DIR__) . '/app/views.php';
 require dirname(__DIR__) . '/app/catalog.php';
 require dirname(__DIR__) . '/app/catalog_views.php';
+require dirname(__DIR__) . '/app/bookings.php';
+require dirname(__DIR__) . '/app/booking_views.php';
 
 try {
     start_web_session();
@@ -138,6 +140,51 @@ try {
         if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
         if (!catalog_ready()) catalog_migration_view($user);
         else catalog_customer_view($user,catalog_customer_prices());
+    } elseif ($route === 'book-pickup') {
+        $user = require_role('customer');
+        $userId = (int)$user['id'];
+        if (!catalog_ready() || !booking_ready()) {
+            booking_migration_view($user);
+        } else {
+            if ($post) {
+                $token = field('booking_token');
+                // Handle replay before checking the quote (successful quotes are removed).
+                $existing = booking_existing($userId,$token);
+                if ($existing !== null) redirect('order-detail',['id'=>$existing]);
+                [$values,$errors] = booking_values();
+                $quote = booking_find_quote($token);
+                if ($quote === null) $errors[] = 'The price quote expired. Review the current rates before submitting again.';
+                if (!$errors) {
+                    try {
+                        $orderId = booking_create($userId,$token,$values,$quote);
+                        unset($_SESSION['booking_quotes'][$token]);
+                        flash('Pickup requested successfully. The owner can review your order.');
+                        redirect('order-detail',['id'=>$orderId]);
+                    } catch (DomainException $ex) {
+                        $errors[] = $ex->getMessage();
+                    }
+                }
+                unset($_SESSION['booking_quotes'][$token]);
+            }
+            booking_form($user,address_list($userId),catalog_customer_prices(),$values,$errors);
+        }
+    } elseif ($route === 'orders' || $route === 'order-detail') {
+        if (!$user) { flash('Please sign in to continue.','info'); redirect('login'); }
+        if ($post) { http_response_code(405); header('Allow: GET'); exit('Method not allowed.'); }
+        if (!booking_ready()) {
+            booking_migration_view($user);
+        } elseif ($route === 'orders') {
+            $pageRaw = $_GET['page'] ?? '1';
+            $page = is_string($pageRaw) ? (catalog_id($pageRaw) ?? 1) : 1;
+            [$orders,$page,$pages] = booking_orders($user,$page);
+            booking_list_view($user,$orders,$page,$pages);
+        } else {
+            $idRaw = $_GET['id'] ?? '';
+            $id = is_string($idRaw) ? catalog_id($idRaw) : null;
+            $order = $id !== null ? booking_order($user,$id) : null;
+            if (!$order) { http_response_code(404); exit('Order not found.'); }
+            booking_detail_view($user,$order);
+        }
     } elseif ($route === 'admin') {
         $user = require_role('owner');
         $customers = (int)db()->query("SELECT COUNT(*) FROM users WHERE role='customer'")->fetchColumn();

@@ -140,3 +140,64 @@ assert "Inactive" in request(owner,"catalog&section=prices")
 assert "Test Customer" in request(customer,"dashboard")
 assert "Saved addresses" in request(customer,"addresses")
 print("Catalogue CRUD, price validation, duplicate prevention, role/CSRF protection and visibility checks passed.")
+
+# Phase 3: bookings, immutable snapshots and customer/owner access.
+request(owner,"book-pickup",expected=403)
+request(customer,"book-pickup",dict(),expected=403)
+assert "Add a pickup address" in request(customer,"book-pickup")
+assert "No laundry rates available yet" in request(customer,"book-pickup")
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="42.25",is_active="1"),price_id)
+booking_address = save(customer,label="Booking Home",address_line="42 Pickup Avenue")
+booking_address_id = re.search(r'address-edit(?:&amp;|&)id=(\d+)',booking_address).group(1)
+other_address = save(other,label="Other Home",address_line="99 Other Street")
+other_address_id = re.search(r'address-edit(?:&amp;|&)id=(\d+)',other_address).group(1)
+def booking_data(html,**changes):
+    data = dict(csrf=csrf(html),booking_token=re.search(r'name="booking_token" value="([a-f0-9]+)"',html).group(1),
+        address_id=booking_address_id,pickup_date=re.search(r'id="pickup_date" name="pickup_date" type="date" min="([0-9-]+)"',html).group(1),
+        pickup_slot="morning",notes="Please ring the bell",form_end="1")
+    data[f"quantity[{price_id}]"]="3"
+    data.update(changes)
+    return data
+form = request(customer,"book-pickup")
+assert "Test garment" in form and "42.25" in form
+assert "Select at least one laundry item" in request(customer,"book-pickup",booking_data(form,**{f"quantity[{price_id}]":"0"}))
+form = request(customer,"book-pickup")
+assert "whole quantities" in request(customer,"book-pickup",booking_data(form,**{f"quantity[{price_id}]":"100"}))
+form = request(customer,"book-pickup")
+assert "pickup date" in request(customer,"book-pickup",booking_data(form,pickup_date="2000-01-01"))
+form = request(customer,"book-pickup")
+assert "belonging to your account" in request(customer,"book-pickup",booking_data(form,address_id=other_address_id))
+form = request(customer,"book-pickup")
+assert "no longer available" in request(customer,"book-pickup",booking_data(form,**{f"quantity[{price_id}]":"0","quantity[999999]":"1"}))
+# Price changes after the quote must require customer review rather than charging a surprise amount.
+form = request(customer,"book-pickup")
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="45.50",is_active="1"),price_id)
+response=request(customer,"book-pickup",booking_data(form))
+assert "selected price or catalogue entry has changed" in response
+assert "You have no orders yet" in request(customer,"orders")
+# Submit renewed quote, ignoring forged client total and verifying exact server price.
+data=booking_data(response,total_amount="0.01")
+result=request(customer,"book-pickup",data)
+assert "Pickup requested successfully" in result and "136.50" in result and "42 Pickup Avenue" in result
+assert "3 garments" in result and "45.50" in result and "Please ring the bell" in result
+ref=re.search(r'LP-(\d+)',result).group(0)
+order_id=int(ref.split("-")[1])
+# Replaying exactly the same token returns the same order.
+result=request(customer,"book-pickup",data)
+assert ref in result and "136.50" in result
+history=request(customer,"orders")
+assert history.count(ref)==1
+assert ref in request(owner,"orders")
+assert "Test Customer" in request(owner,f"order-detail&id={order_id}")
+assert ref not in request(other,"orders")
+request(other,f"order-detail&id={order_id}",expected=404)
+request(customer,f"order-detail&id={order_id}",dict(csrf=csrf(request(customer,"orders"))),expected=405)
+# Snapshot is independent of later price, name and address revisions/deletion.
+assert "Catalogue entry updated" in catalog_submit("prices",dict(amount="99.99",is_active="1"),price_id)
+assert "Catalogue entry updated" in catalog_submit("items",dict(name="Renamed garment",category_id=category_id,is_active="1"),item_id)
+assert "Address updated" in save(customer,booking_address_id,label="New Address",address_line="10 New Road")
+token=csrf(request(customer,"addresses"))
+assert "Address deleted" in request(customer,"address-delete",dict(csrf=token,id=booking_address_id))
+result=request(customer,f"order-detail&id={order_id}")
+assert "42 Pickup Avenue" in result and "Test garment" in result and "136.50" in result and "99.99" not in result
+print("Booking validation, stale-price rejection, server totals, replay prevention, order access and snapshots passed.")
