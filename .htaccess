@@ -1,0 +1,11 @@
+# Local Apache/XAMPP convenience entry point. In production, use public/
+# as the document root instead of exposing the project directory.
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+# Allow only the root redirect and the public web directory. This prevents
+# direct HTTP access to source code, SQL dumps, configuration and Git data.
+# Requires mod_rewrite and AllowOverride All; fail closed if rewrite is absent.
+RewriteEngine On
+RewriteRule ^(?:public(?:/|$)|index\.php$|$) - [L,NC]
+RewriteRule ^ - [F,L]

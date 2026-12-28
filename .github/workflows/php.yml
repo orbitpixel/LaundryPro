@@ -37,6 +37,15 @@ jobs:
           coverage: none
       - name: PHP syntax
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Apache subdirectory entry and private paths
+        run: |
+          docker run --rm -d --name laundrypro-apache-test \
+            -p 127.0.0.1:8081:80 \
+            -e LP_BASE_PATH=/LaundryPro/public -e LP_SECURE_COOKIES=false \
+            -v "$PWD:/var/www/html/LaundryPro:ro" php:8.3-apache \
+            bash -c 'a2enmod rewrite && printf "<Directory /var/www/html/LaundryPro>\nAllowOverride All\nRequire all granted\n</Directory>\n" > /etc/apache2/conf-enabled/laundrypro-test.conf && apache2-foreground'
+          trap 'docker logs laundrypro-apache-test || true; docker stop laundrypro-apache-test || true' EXIT
+          python3 tests/apache-root.py
       - name: Unit checks
         run: php tests/unit.php
       - name: QR reference verification
