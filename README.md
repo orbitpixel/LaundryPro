@@ -161,7 +161,7 @@ This phase assumes per-garment pricing with no extra fees, taxes or discounts. T
 5. Sign in as the existing owner, select Catalogue → Pricing, and configure each item/service rate. A price becomes customer-visible when the price, its item, category and service are active. No new admin account is required.
 6. On the customer portal, open Price list.
 
-For a fresh setup, first import `database/schema.sql` into the empty database, then repeat steps 3–4. For a local XAMPP installation under `htdocs/LaundryPro`, set `base_path` to `/LaundryPro/public` and `secure_cookies` to false in config.local.php; open http://localhost/LaundryPro/public/. In production, use a virtual host with document root pointing directly to public/.
+For a fresh setup, first import `database/schema.sql` into the empty database, then repeat steps 3–4. For a local XAMPP installation under `htdocs/LaundryPro`, set `base_path` to `/LaundryPro/public` and `secure_cookies` to false in config.local.php; open http://localhost/LaundryPro/ (the root redirects to the public application). In production, use a virtual host with document root pointing directly to public/.
 
 The migration is additive and uses CREATE TABLE IF NOT EXISTS, but MySQL DDL auto-commits. Keep a backup and inspect errors before retrying. The optional starter file can recreate renamed starter names if imported again; use it only on initial setup.
 
@@ -188,6 +188,14 @@ The migration is additive and uses CREATE TABLE IF NOT EXISTS, but MySQL DDL aut
    Open http://localhost:8000 for customer registration, or http://localhost:8000/index.php?r=owner-login for owner sign-in.
 
 The Bootstrap stylesheet is pinned to 5.3.9 with an official CDN integrity hash; internet access is required to load it. No external JS is needed in Phase 1.
+
+## XAMPP root URL
+
+For an existing local installation at `C:\xampp\htdocs\LaundryPro`, pull the latest code including the root `index.php` and `.htaccess`. Open http://localhost/LaundryPro/ to automatically enter the application. Guests go to customer sign-in; authenticated customers and owners go to their respective dashboards. Existing `/LaundryPro/public/index.php?r=login` and `?r=owner-login` URLs remain valid.
+
+Keep your existing `config.local.php` and database. The local `base_path` must remain `/LaundryPro/public` and `secure_cookies` false for local HTTP. No migration is needed.
+
+The root Apache rules disable directory listings and allow only the redirect and public directory. Ensure Apache's rewrite module is enabled and the project directory permits `AllowOverride All` (the usual XAMPP configuration). If Apache is configured to ignore .htaccess, these access restrictions will not apply; do not expose the project to a network in that state. In production, set the document root directly to `public/` and do not serve the root redirect or private project files.
 
 ## Hosting
 
