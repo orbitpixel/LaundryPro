@@ -199,6 +199,8 @@ The root Apache rules disable directory listings and allow only the redirect and
 
 ## Hosting
 
+For dedicated Paper Mug Lab PHP/MySQL hosting, see [the manual hosting deployment guide](deployment/README.md). It includes a clean application ZIP, optional manual FTPS deployment and origin/Cloudflare checks. Do not deploy the PHP repository as a static Cloudflare Worker.
+
 Point the Apache virtual host document root at the project's `public/` directory. Never expose `app/`, `bin/`, `database/` or configuration files over HTTP. Use HTTPS, keep secure_cookies true, disable PHP display_errors, and protect credentials and backups. Run `php bin/cleanup.php` daily using a scheduled job. Rate limiting counts failed and successful attempts for 15 minutes; configure a trusted proxy/rate limiter in production. Never rely on a client-supplied forwarded IP header.
 
 Phone registration currently validates Indian mobile-number format but does NOT verify that the registrant owns the number. There is no SMS verification or forgot-password workflow in this phase. Avoid opening public registrations until account recovery, abuse protection and phone verification policy are decided. Device sign-in lasts up to 30 days; users can sign out, and cookie clearing removes local automatic sign-in. Separate user sessions remain valid until their expiry. Production hardening and a deployment test are required before customer launch.

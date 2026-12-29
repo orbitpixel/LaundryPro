@@ -46,6 +46,8 @@ jobs:
             bash -c 'a2enmod rewrite && printf "<Directory /var/www/html/LaundryPro>\nAllowOverride All\nRequire all granted\n</Directory>\n" > /etc/apache2/conf-enabled/laundrypro-test.conf && apache2-foreground'
           trap 'docker logs laundrypro-apache-test || true; docker stop laundrypro-apache-test || true' EXIT
           python3 tests/apache-root.py
+      - name: Validate hosting package
+        run: python3 deployment/hosting.py package
       - name: Unit checks
         run: php tests/unit.php
       - name: QR reference verification
