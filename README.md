@@ -2,6 +2,10 @@
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
+## Temporary testing preview
+
+For a disposable free-quota GitHub Codespaces test environment, see [the preview setup guide](.devcontainer/README.md). It automatically starts PHP with an isolated MySQL database and sample prices. It does not replace permanent PHP/MySQL hosting.
+
 ## Phase 1 scope
 
 - Customer registration and mobile-number/password sign-in.
