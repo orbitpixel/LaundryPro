@@ -10,9 +10,11 @@
   "portsAttributes": {
     "8000": {
       "label": "LaundryPro preview",
-      "onAutoForward": "openBrowser"
+      "onAutoForward": "notify",
+      "protocol": "http"
     }
   },
   "postStartCommand": "bash .devcontainer/start-preview.sh",
-  "shutdownAction": "stopCompose"
+  "shutdownAction": "stopCompose",
+  "overrideCommand": false
 }
