@@ -15,6 +15,6 @@
     }
   },
   "postStartCommand": "bash .devcontainer/start-preview.sh",
-  "shutdownAction": "stopCompose",
+  "shutdownAction": "none",
   "overrideCommand": false
 }
