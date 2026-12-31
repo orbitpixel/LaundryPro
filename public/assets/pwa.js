@@ -6,8 +6,8 @@
         navigator.serviceWorker.register(worker).catch(()=>{/* The regular website remains available. */});
     }
 
-    // Only the customer dashboard contains the install UI. Booking and payment
-    // pages, login, and the owner portal never display the automatic prompt.
+    // Customer sign-in and dashboard contain the shared install UI. Registration,
+    // booking/payment pages, and the owner portal never display the automatic prompt.
     const card=document.querySelector('[data-install-card]');
     if(!card)return;
     const button=card.querySelector('[data-install-button]');

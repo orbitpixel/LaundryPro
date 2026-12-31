@@ -76,4 +76,50 @@ async function checkInstallPopup(browser,dashboardUrl,storageState,out){
     }finally{await installed.close();}
     console.log('PWA mobile popup: iOS instructions, Android native prompt, snooze, manual reopening, Escape and installed-mode checks passed.');
 }
-module.exports={checkInstallPopup};
+// Regression: the install sheet must work before login and share its dismissal
+// state with the authenticated dashboard in the same mobile browser.
+async function checkLoginInstallPopup(browser,base,phone,password,out){
+    const context=await browser.newContext({userAgent:android,isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+    await context.addInitScript(()=>{
+        // Force the manual fallback initially, then simulate native eligibility.
+        window.addEventListener('beforeinstallprompt',event=>{
+            if(event.isTrusted){event.preventDefault();event.stopImmediatePropagation();}
+        },true);
+    });
+    try{
+        const page=await context.newPage();
+        await page.bringToFront();
+        await page.goto(base+'owner-login',{waitUntil:'domcontentloaded'});
+        assert.equal(await page.locator('[data-install-dialog]').count(),0,'Owner sign-in has no customer popup');
+        await page.goto(base+'login',{waitUntil:'domcontentloaded'});
+        const popup=page.getByRole('dialog');
+        await popup.waitFor({state:'visible'});
+        assert.match(await popup.locator('[data-install-instructions]').textContent(),/browser menu.*Add to Home screen/);
+        assert.equal(await page.locator('[data-install-dialog]').count(),1);
+        if(out)await page.screenshot({path:path.join(out,'customer-login-install-android.png')});
+        await page.evaluate(()=>{
+            window.installPromptCalls=0;
+            const event=new Event('beforeinstallprompt',{cancelable:true});
+            event.prompt=async()=>{window.installPromptCalls++;};
+            event.userChoice=Promise.resolve({outcome:'accepted'});
+            window.dispatchEvent(event);
+        });
+        await popup.getByRole('button',{name:'Add to Home Screen',exact:true}).waitFor({state:'visible'});
+        assert.equal(await page.evaluate(()=>window.installPromptCalls),0,'Native prompt requires an explicit click');
+        await popup.getByRole('button',{name:'Not now',exact:true}).click();
+        await popup.waitFor({state:'hidden'});
+        await page.locator('#phone').fill(phone);
+        await page.locator('#password').fill(password);
+        await page.locator('#remember').uncheck();
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('r')==='dashboard'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
+        await page.locator('[data-install-card]').waitFor({state:'visible'});
+        await page.waitForTimeout(1600);
+        assert.equal(await popup.isVisible(),false,'Login dismissal is honored on the dashboard');
+        await page.locator('[data-install-button]').click();
+        await popup.waitFor({state:'visible'});
+        await popup.getByRole('button',{name:'Not now',exact:true}).click();
+        await popup.waitFor({state:'hidden'});
+    }finally{await context.close();}
+    console.log('PWA login regression: Android prompt before customer sign-in, native eligibility, owner exclusion and shared dismissal passed.');
+}
+module.exports={checkInstallPopup,checkLoginInstallPopup};
