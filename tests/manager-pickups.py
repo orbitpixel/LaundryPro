@@ -100,7 +100,8 @@ assert sql(f"SELECT COUNT(*) FROM laundry_invoices WHERE order_id={oid}")=="1"
 get(owner,route,data)
 assert sql("SELECT COUNT(*) FROM laundry_orders WHERE user_id="+customer_id)=="1"
 get(other,f"order-detail&id={oid}",expected=404)
-assert "Phase Eight Customer" in get(owner,"delivery-queue")
+assert "Phase Eight Customer" in get(owner,"delivery-queue&day=today")
+assert "Outstanding balance" in get(owner,"customer-edit&id="+customer_id)
 assert "Payment method selected" in pay_action(owner,oid,"select",method="cash")
 assert "Payment verified" in pay_action(owner,oid,"verify",method="cash",confirm="1")
 assert sql(f"SELECT COUNT(*) FROM laundry_receipts WHERE order_id={oid}")=="1"

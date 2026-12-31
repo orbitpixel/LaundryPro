@@ -25,9 +25,10 @@ function pickup_request_get(array $user,int $id): ?array {
     $stmt->execute($owner?[$id]:[$id,(int)$user['id']]);
     return $stmt->fetch()?:null;
 }
-function pickup_request_list(array $user,string $filter,int $page): array {
+function pickup_request_list(array $user,string $filter,int $page,bool $todayOnly=false): array {
     $owner=$user['role']==='owner';$where=[];$args=[];
     if (!$owner) {$where[]='r.user_id=?';$args[]=(int)$user['id'];}
+    if ($owner&&$todayOnly) {$where[]='r.pickup_date=?';$args[]=date('Y-m-d');}
     if (in_array($filter,['pending','converted','cancelled'],true)) {$where[]='r.status=?';$args[]=$filter;}
     $sql=' FROM laundry_pickup_requests r JOIN users u ON u.id=r.user_id'.($where?' WHERE '.implode(' AND ',$where):'');
     $stmt=db()->prepare('SELECT COUNT(*)'.$sql);$stmt->execute($args);
@@ -213,9 +214,16 @@ function manager_guest_activate(string $phone,string $code,string $password): bo
         $pdo->commit();return true;
     } catch (Throwable $ex) {if ($pdo->inTransaction()) $pdo->rollBack();throw $ex;}
 }
-function manager_delivery_queue(): array {
-    return db()->query("SELECT o.id,o.pickup_label,o.pickup_date,o.status,o.total_amount,u.name customer_name,u.phone customer_phone,m.expected_delivery
+function manager_customer_balance(int $customerId): string {
+    $stmt=db()->prepare("SELECT COALESCE(SUM(o.total_amount),0) FROM laundry_orders o LEFT JOIN laundry_payments p ON p.order_id=o.id
+        WHERE o.user_id=? AND o.status<>'cancelled' AND COALESCE(p.state,'unpaid')<>'paid'");
+    $stmt->execute([$customerId]);return (string)$stmt->fetchColumn();
+}
+function manager_delivery_queue(bool $todayOnly=false): array {
+    $stmt=db()->prepare("SELECT o.id,o.pickup_label,o.pickup_date,o.status,o.total_amount,u.name customer_name,u.phone customer_phone,m.expected_delivery
         FROM laundry_orders o JOIN users u ON u.id=o.user_id LEFT JOIN laundry_manager_orders m ON m.order_id=o.id
-        WHERE o.status='ready' OR (o.status IN ('collected','processing') AND m.expected_delivery IS NOT NULL)
-        ORDER BY (m.expected_delivery IS NULL),m.expected_delivery,o.id LIMIT 100")->fetchAll();
+        WHERE (o.status='ready' OR (o.status IN ('collected','processing') AND m.expected_delivery IS NOT NULL))"
+        .($todayOnly?" AND m.expected_delivery=?":"")."
+        ORDER BY (m.expected_delivery IS NULL),m.expected_delivery,o.id LIMIT 100");
+    $stmt->execute($todayOnly?[date('Y-m-d')]:[]);return $stmt->fetchAll();
 }

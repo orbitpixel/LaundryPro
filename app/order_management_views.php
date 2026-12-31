@@ -159,7 +159,7 @@ function order_audit_view(array $events): void {
     ?><section class="surface mb-3"><h2 class="h5 fw-bold mb-3">Activity log</h2><ul class="order-audit-list">
         <?php foreach (array_reverse($events) as $event):
             $label=match($event['event_type']){
-                'status'=>booking_status_label($event['old_state']??'placed').' → '.booking_status_label($event['new_state']),
+                'status'=>$event['old_state']===null?booking_status_label($event['new_state']):booking_status_label($event['old_state']).' → '.booking_status_label($event['new_state']),
                 'payment_selected'=>payment_method_label($event['method']).' selected',
                 'payment_reset'=>payment_method_label($event['method']).' selection reset',
                 'invoice_issued'=>'Service invoice issued','receipt_issued'=>'Payment receipt issued','invoice_voided'=>'Service invoice voided',

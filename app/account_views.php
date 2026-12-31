@@ -64,6 +64,7 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
             <div><h1 class="page-title mb-1"><?=e($customer['name'])?></h1><p class="text-secondary mb-0">Customer #<?=e($id)?> · <?=e($orders)?> orders</p></div>
             <?php account_state_badge($state); ?>
         </div>
+        <?php if (manager_pickups_ready()): ?><section class="surface mb-3 d-flex justify-content-between align-items-center"><span>Outstanding balance (including unverified payments)</span><strong>₹<?=e(manager_customer_balance($id))?></strong></section><?php endif; ?>
         <div class="row g-3">
             <div class="col-lg-7"><section class="surface h-100"><h2 class="h5 mb-3">Customer information</h2><?php errors_view($errors); ?>
                 <form method="post" action="<?=e(url('customer-edit',['id'=>$id]))?>"><?=csrf_input()?>

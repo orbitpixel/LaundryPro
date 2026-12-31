@@ -216,8 +216,9 @@ try {
             if ($post) {http_response_code(405);exit('Method not allowed.');}
             $filter=$_GET['status']??'pending';$filter=is_string($filter)&&in_array($filter,['pending','converted','cancelled','all'],true)?$filter:'pending';
             $raw=$_GET['page']??'1';$page=is_string($raw)?(catalog_id($raw)??1):1;
-            [$rows,$page,$pages]=pickup_request_list($user,$filter,$page);
-            pickup_request_queue($user,$rows,$filter,$page,$pages);
+            $todayOnly=$user['role']==='owner'&&($_GET['day']??'')==='today';
+            [$rows,$page,$pages]=pickup_request_list($user,$filter,$page,$todayOnly);
+            pickup_request_queue($user,$rows,$filter,$page,$pages,$todayOnly);
         } elseif ($route==='pickup-cancel') {
             if (!$post) {http_response_code(405);exit('Method not allowed.');}
             $id=catalog_id(field('id'));if (!$id) {http_response_code(404);exit('Pickup request not found.');}
@@ -227,7 +228,8 @@ try {
             redirect('pickup-requests');
         } elseif ($route==='delivery-queue') {
             if ($post) {http_response_code(405);exit('Method not allowed.');}
-            manager_delivery_view($user,manager_delivery_queue());
+            $todayOnly=($_GET['day']??'')==='today';
+            manager_delivery_view($user,manager_delivery_queue($todayOnly),$todayOnly);
         } elseif ($route==='guest-invite') {
             if (!$post) {http_response_code(405);exit('Method not allowed.');}
             $id=catalog_id(field('id'));if (!$id||!customer_get($id)) {http_response_code(404);exit('Customer not found.');}
