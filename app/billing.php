@@ -126,8 +126,10 @@ function billing_snapshot(PDO $pdo,array $order): string {
         'version'=>1,'order_reference'=>booking_reference($id),'ordered_at'=>(string)$order['created_at'],
         'pickup_date'=>(string)$order['pickup_date'],'pickup_window'=>booking_slots()[$order['pickup_slot']]??$order['pickup_slot'],
         'customer_name'=>(string)$customer['name'],'customer_phone'=>(string)$customer['phone'],
-        'address'=>[(string)$order['pickup_label'],(string)$order['pickup_address_line'],(string)$order['pickup_locality'],
-            (string)$order['pickup_city'].', '.$order['pickup_state'].' - '.$order['pickup_postal_code'],(string)$order['pickup_landmark']],
+        'address'=>$order['pickup_slot']==='Shop drop-off'
+            ? ['Walk-in','Laundry shop (walk-in)']
+            : [(string)$order['pickup_label'],(string)$order['pickup_address_line'],(string)$order['pickup_locality'],
+                (string)$order['pickup_city'].', '.$order['pickup_state'].' - '.$order['pickup_postal_code'],(string)$order['pickup_landmark']],
         'quantity'=>$quantity,'lines'=>$items
     ],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
 }

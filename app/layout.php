@@ -34,7 +34,13 @@ function owner_sidebar(array $user,string $route): void {
                 <?php owner_nav_link('Dashboard','home','admin',[],$route==='admin'); ?>
                 <?php owner_nav_link('Reports & analytics','reports','reports',[],$route==='reports'); ?>
                 <?php owner_nav_link('Notifications','bell','notifications',[],$route==='notifications'); ?>
-                <?php owner_nav_link('Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
+                <?php if (manager_pickups_ready()): ?>
+                    <?php owner_nav_link('Create pickup','book','manager-order',[],$route==='manager-order'&&($_GET['mode']??'pickup')!=='walkin'); ?>
+                    <?php owner_nav_link('Walk-in order','items','manager-order',['mode'=>'walkin'],$route==='manager-order'&&($_GET['mode']??'')==='walkin'); ?>
+                    <?php owner_nav_link('Pickup requests','calendar','pickup-requests',[],$route==='pickup-requests'); ?>
+                    <?php owner_nav_link('Delivery queue','check','delivery-queue',[],$route==='delivery-queue'); ?>
+                <?php endif; ?>
+                <?php owner_nav_link(manager_pickups_ready()?'Orders':'Pickup requests','orders','orders',[],in_array($route,['orders','order-detail'],true)); ?>
                 <?php owner_nav_link('Customers','people','customers',[],in_array($route,['customers','customer-edit','customer-address-edit'],true)); ?>
                 <?php owner_nav_link('My profile','account','owner-profile',[],$route==='owner-profile'); ?>
                 <?php owner_nav_link('Payment settings','payment','payment-settings',[],$route==='payment-settings'); ?>
@@ -54,7 +60,7 @@ function customer_navigation(string $route): void {
         ['Home','home','dashboard',['dashboard']],
         ['Prices','prices','price-list',['price-list']],
         ['Book','book','book-pickup',['book-pickup']],
-        ['Orders','orders','orders',['orders','order-detail','billing-document']],
+        ['Orders','orders','orders',['orders','order-detail','billing-document','pickup-requests']],
         ['Addresses','address','addresses',['addresses','address-edit']],
     ];
     ?><nav class="customer-nav" aria-label="Customer navigation">
@@ -99,6 +105,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <?php else: ?><link rel="stylesheet" href="<?=e(asset('customer.css'))?>"><?php endif; ?>
 <script defer src="<?=e(asset('app.js'))?>"></script>
 <script defer src="<?=e(asset('booking.js'))?>"></script>
+<?php if ($owner&&$route==='manager-order'): ?><script defer src="<?=e(asset('manager-pickup.js'))?>"></script><?php endif; ?>
 <?php if ($route==='billing-document'): ?><script defer src="<?=e(asset('billing.js'))?>"></script><?php endif; ?>
 <?php if ($owner): ?><script defer src="<?=e(asset('admin.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><script defer src="<?=e(asset('reports.js'))?>"></script><?php endif; ?>

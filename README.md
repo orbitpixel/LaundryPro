@@ -1,6 +1,23 @@
-# LaundryPro — Phase 7
+# LaundryPro — Phase 8
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
+
+## Phase 8 — Manager-assisted pickups and walk-in orders
+
+After backing up an existing database, import **only** `database/migrations/009_manager_pickups.sql` (after migrations 002–008). New installations import it after 008 as well. The additive migration can be safely repeated; existing orders, prices, invoices and payment records stay unchanged. Until 009 is installed, the old customer booking flow remains available.
+
+- **Owner / manager → Create pickup**: search by Indian mobile number; choose a saved address or add a new one. New contacts need only a name and mobile number, plus their pickup address. Walk-in orders need no residential address. Use the existing owner login (no extra staff role in this release).
+- **Customer → Book pickup**: choose a saved address, date, time and optional instructions only. The unpriced request is listed under Pickup requests and does not become a billable order until the manager counts and confirms the garments. Customers and the manager may cancel pending requests; repeated submissions are idempotent.
+- **Pickup requests → Count & collect**: open the customer's request snapshot, enter actual garment/service quantities and optional per-rate care instructions; choose an expected delivery/collection date. Direct pickups and walk-ins use the same pricing engine. Final totals are checked against active catalogue prices and the current quote inside a transaction. After confirming physical collection, the actual order starts as Collected, with immutable price/address snapshots. Invoices are issued automatically when business details are configured.
+- **Orders / Delivery queue**: filter active and delivered orders, filter pickup/delivery queues to today, view individual outstanding customer balances, track expected dates, and use the existing processing, ready and delivered workflow. Manager-created orders support owner-side cash/UPI method selection and reference entry; the owner must independently verify full payment before delivery. Payment and invoice/receipt records use the existing tables and rules. Share order summary opens WhatsApp with prefilled text; nothing is sent automatically.
+- **Customer access**: guest contacts have unusable random passwords; registering with their phone alone cannot claim their order history. On the customer profile, an owner who has verified identity and mobile number in person may generate a one-time activation code (24 hours, stored hashed). Give it privately to the customer, who uses Activate account from the login screen to choose a password. Reissuing a code, changing the phone, or disabling access revokes the old code. SMS OTP delivery is not integrated.
+- No invoice, price or payment is created for an uncollected request. Pending requests appear in the dedicated pickup queue and dashboard count, not the existing order-based reports or order notification inbox. Collected orders use the existing in-app notifications; WhatsApp sending, online payment verification and SMS remain manual. Collected quantities are final when confirmed; no retrospective invoice alteration is introduced.
+
+### XAMPP upgrade
+
+1. Back up your existing database and pull the merged changes.
+2. Select the same database in phpMyAdmin and import only `009_manager_pickups.sql`.
+3. Sign in via owner login and use Create pickup, Walk-in order or Pickup requests. Test a new customer's order and a registered customer's request before real use.
 
 ## Phase 1 scope
 

@@ -20,22 +20,23 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
         $recent=array_slice($orders,0,5);
     }
     $payments=$bookingReady&&operations_ready()?payment_overview():null;
-    $pending=$states['placed']??0;
+    $phase8=manager_pickups_ready();
+    $pending=($states['placed']??0)+pickup_pending_count();
     $total=array_sum($states);
     page_header('Owner dashboard',$user);
     ?><main id="main" class="container app-width owner-dashboard py-4 py-lg-5">
         <div class="owner-page-heading">
             <div><h1 class="page-title mb-2">Dashboard</h1><p class="text-secondary mb-0">Good to see you, <?=e($user['name'])?>. Here is your laundry business overview.</p></div>
-            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?=e(url('reports'))?>"><?=layout_icon('reports')?> View reports</a><a class="btn btn-primary" href="<?=e(url('catalog-edit',['section'=>'prices']))?>"><?=layout_icon('prices')?> Add a price</a></div>
+            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?=e(url('reports'))?>"><?=layout_icon('reports')?> View reports</a><?php if ($phase8): ?><a class="btn btn-primary" href="<?=e(url('manager-order'))?>"><?=layout_icon('book')?> Create pickup</a><?php else: ?><a class="btn btn-primary" href="<?=e(url('catalog-edit',['section'=>'prices']))?>"><?=layout_icon('prices')?> Add a price</a><?php endif; ?></div>
         </div>
         <div class="owner-overview-grid mt-4">
             <section class="owner-pickup-card">
                 <div class="owner-pickup-top"><span class="owner-pickup-icon"><?=layout_icon('clipboard')?></span><span class="owner-pickup-label">Pickup requests</span></div>
                 <div class="owner-pickup-value"><?=$bookingReady?number_format($pending):'—'?></div>
                 <p><?=$bookingReady?'Awaiting confirmation':'Booking setup required'?></p>
-                <a class="owner-pickup-action" href="<?=e(url('orders'))?>">View requests <span aria-hidden="true">↗</span></a>
+                <a class="owner-pickup-action" href="<?=e(url($phase8?'pickup-requests':'orders'))?>">View requests <span aria-hidden="true">↗</span></a>
             </section>
-            <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('people')?></span><h2>Registered customers</h2><p class="owner-stat-value"><?=number_format($customers)?></p><a class="owner-text-link" href="<?=e(url('customers'))?>">Manage customers <?=layout_icon('arrow')?></a></section>
+            <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('people')?></span><h2><?=$phase8?'Customers':'Registered customers'?></h2><p class="owner-stat-value"><?=number_format($customers)?></p><a class="owner-text-link" href="<?=e(url('customers'))?>">Manage customers <?=layout_icon('arrow')?></a></section>
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('address')?></span><h2>Saved pickup addresses</h2><p class="owner-stat-value"><?=number_format($addresses)?></p><small>Collection locations</small></section>
             <section class="surface owner-stat"><span class="owner-stat-icon"><?=layout_icon('prices')?></span><h2>Published rates</h2><p class="owner-stat-value"><?=$catalogReady?number_format($counts['prices']):'—'?></p><a class="owner-text-link" href="<?=e(url('catalog',['section'=>'prices']))?>">Manage pricing <?=layout_icon('arrow')?></a></section>
         </div>
@@ -49,7 +50,7 @@ function owner_dashboard(array $user,int $customers,int $addresses): void {
         </section><?php elseif ($bookingReady): ?><div class="alert alert-info mt-4">Import <code>database/migrations/004_order_management.sql</code> to enable payment and order management.</div><?php endif; ?>
         <div class="owner-content-grid mt-4">
             <section class="surface owner-recent">
-                <div class="owner-card-heading"><div><h2>Recent pickup requests</h2><p>Latest customer bookings</p></div><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('orders'))?>">All requests</a></div>
+                <div class="owner-card-heading"><div><h2><?=$phase8?'Recent orders':'Recent pickup requests'?></h2><p><?=$phase8?'Latest priced orders':'Latest customer bookings'?></p></div><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('orders'))?>">All requests</a></div>
                 <?php if (!$recent): ?><div class="owner-empty"><span class="owner-empty-icon"><?=layout_icon('orders')?></span><h3><?=$bookingReady?'No pickup requests yet':'Booking setup required'?></h3><p><?=$bookingReady?'New bookings will appear here when customers request a pickup.':'Import the Phase 3 database migration to enable bookings.'?></p></div><?php else: ?>
                 <div class="table-responsive"><table class="table owner-data-table align-middle mb-0"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Pickup</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead>
                 <tbody><?php foreach ($recent as $order): ?>

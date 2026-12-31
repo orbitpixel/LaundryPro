@@ -110,6 +110,7 @@ function order_action(array $user,int $orderId,string $action,array $input): str
     $owner=$user['role']==='owner';
     $actor=(int)$user['id'];
     $allowed=$owner?['status','verify','reject','reset']:['select','submit'];
+    if ($owner&&manager_order_meta($orderId)) array_push($allowed,'select','submit');
     if (!in_array($action,$allowed,true)) throw new DomainException('This action is not available for your account.');
     $pdo=db();$pdo->beginTransaction();
     try {
