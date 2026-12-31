@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { checkInstallPopup } = require('./pwa-install.cjs');
 const base = 'http://127.0.0.1:8000/index.php?r=';
 const out = path.join(__dirname,'..','ui-test-output');
 fs.mkdirSync(out,{recursive:true});
@@ -214,6 +215,9 @@ async function checkOverflow(page,label) {
             assert.ok(result.ok()&&(await result.body()).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'PNG install icon');
         }
         await customer.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:20000});
+        assert.equal(await owner.locator('[data-install-dialog]').count(),0,'Owner has no install popup');
+        assert.equal(await customer.getByRole('dialog').isVisible(),false,'No automatic desktop install popup');
+        await checkInstallPopup(browser,base+'dashboard',await customer.context().storageState(),out);
         const bell=customer.locator('[data-notice-bell]');
         const initialCount=Number(await bell.getAttribute('data-notice-unread'));
         await owner.setViewportSize({width:1440,height:1000});
