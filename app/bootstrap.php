@@ -61,7 +61,11 @@ function normalized_phone(string $value): ?string {
 }
 function valid_password(string $password): bool {
     // Password hashing must never silently truncate a supplied password.
-    return strlen($password) >= 10 && strlen($password) <= 72 && !str_contains($password, "\0");
+    return strlen($password) >= 6 && strlen($password) <= 72 && !str_contains($password, "\0");
+}
+// Privileged owner credentials retain their existing stronger minimum.
+function valid_owner_password(string $password): bool {
+    return strlen($password) >= 10 && valid_password($password);
 }
 function flash(string $message, string $type = 'success'): void {
     $_SESSION['flash'] = [$type, $message];

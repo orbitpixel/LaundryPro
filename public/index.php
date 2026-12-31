@@ -19,6 +19,8 @@ require dirname(__DIR__) . '/app/reports.php';
 require dirname(__DIR__) . '/app/report_views.php';
 require dirname(__DIR__) . '/app/notifications.php';
 require dirname(__DIR__) . '/app/notification_views.php';
+require dirname(__DIR__) . '/app/manager_pickups.php';
+require dirname(__DIR__) . '/app/manager_pickup_views.php';
 
 try {
     $route = is_string($_GET['r'] ?? null) ? $_GET['r'] : 'home';
@@ -42,7 +44,7 @@ try {
             if ($route === 'register') {
                 if (!$phone) $errors[] = 'Enter a valid Indian mobile number.';
                 if (!account_name_valid($values['name'])) $errors[] = 'Enter your full name (up to 100 bytes).';
-                if (!valid_password($password)) $errors[] = 'Choose a password of 10–72 bytes.';
+                if (!valid_password($password)) $errors[] = 'Choose a password of 6–72 bytes.';
                 if ($password !== password_field('confirm_password')) $errors[] = 'Passwords do not match.';
                 if (!$errors) {
                     try {
@@ -70,7 +72,7 @@ try {
                     $found = $stmt->fetch();
                     // Use a dummy hash for missing users to reduce timing differences.
                     $hash = $found['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
-                    $valid = valid_password($password) && password_verify($password,$hash);
+                    $valid = ($route==='owner-login'?valid_owner_password($password):valid_password($password)) && password_verify($password,$hash);
                     if (!$found || !$valid || $found['account_state']!=='active') {
                         $errors[] = 'The mobile number or password is incorrect.';
                     } else {
@@ -161,7 +163,24 @@ try {
     } elseif ($route === 'book-pickup') {
         $user = require_role('customer');
         $userId = (int)$user['id'];
-        if (!catalog_ready() || !booking_ready()) {
+        if (manager_pickups_ready()) {
+            if ($post) {
+                $token=field('pickup_token');
+                if (pickup_request_existing($userId,$token)!==null) redirect('pickup-requests');
+                [$values,$errors]=pickup_request_values();
+                if (booking_find_quote($token)===null) $errors[]='The request form expired. Try again.';
+                if (!$errors) {
+                    try {
+                        pickup_request_create($userId,$token,$values);
+                        unset($_SESSION['booking_quotes'][$token]);
+                        flash('Pickup requested. The manager will count your clothes at collection.');
+                        redirect('pickup-requests');
+                    } catch (DomainException $ex) {$errors[]=$ex->getMessage();}
+                }
+                unset($_SESSION['booking_quotes'][$token]);
+            }
+            pickup_request_form($user,$values,$errors);
+        } elseif (!catalog_ready() || !booking_ready()) {
             booking_migration_view($user);
         } else {
             if ($post) {
@@ -186,6 +205,84 @@ try {
             }
             booking_form($user,address_list($userId),catalog_customer_prices(),$values,$errors);
         }
+    } elseif (in_array($route,['pickup-requests','pickup-cancel','manager-order','delivery-queue','guest-invite','activate-customer'],true)) {
+        if (in_array($route,['manager-order','delivery-queue','guest-invite'],true)) $user=require_role('owner');
+        elseif ($route!=='activate-customer'&&!$user) {http_response_code(403);exit('Sign in required.');}
+        if ($route==='activate-customer'&&$user) redirect($user['role']==='owner'?'admin':'dashboard');
+        if (!manager_pickups_ready()) {
+            if ($user) manager_setup_view($user);
+            else {http_response_code(503);exit('Customer activation is not available yet.');}
+        } elseif ($route==='pickup-requests') {
+            if ($post) {http_response_code(405);exit('Method not allowed.');}
+            $filter=$_GET['status']??'pending';$filter=is_string($filter)&&in_array($filter,['pending','converted','cancelled','all'],true)?$filter:'pending';
+            $raw=$_GET['page']??'1';$page=is_string($raw)?(catalog_id($raw)??1):1;
+            $todayOnly=$user['role']==='owner'&&($_GET['day']??'')==='today';
+            [$rows,$page,$pages]=pickup_request_list($user,$filter,$page,$todayOnly);
+            pickup_request_queue($user,$rows,$filter,$page,$pages,$todayOnly);
+        } elseif ($route==='pickup-cancel') {
+            if (!$post) {http_response_code(405);exit('Method not allowed.');}
+            $id=catalog_id(field('id'));if (!$id) {http_response_code(404);exit('Pickup request not found.');}
+            try {pickup_request_cancel($user,$id);flash('Pickup request cancelled.');}
+            catch (OutOfBoundsException $ex) {http_response_code(404);exit('Pickup request not found.');}
+            catch (DomainException $ex) {flash($ex->getMessage(),'warning');}
+            redirect('pickup-requests');
+        } elseif ($route==='delivery-queue') {
+            if ($post) {http_response_code(405);exit('Method not allowed.');}
+            $todayOnly=($_GET['day']??'')==='today';
+            manager_delivery_view($user,manager_delivery_queue($todayOnly),$todayOnly);
+        } elseif ($route==='guest-invite') {
+            if (!$post) {http_response_code(405);exit('Method not allowed.');}
+            $id=catalog_id(field('id'));if (!$id||!customer_get($id)) {http_response_code(404);exit('Customer not found.');}
+            if (field('confirm')!=='1') {http_response_code(400);exit('Confirm the customer identity first.');}
+            try {$code=manager_guest_invite($id);flash('One-time activation code (valid 24 hours): '.$code.'. Give this privately to the verified customer only.');}
+            catch (DomainException $ex) {flash($ex->getMessage(),'warning');}
+            redirect('customer-edit',['id'=>$id]);
+        } elseif ($route==='activate-customer') {
+            if ($post) {
+                $values=['phone'=>field('phone')];$phone=normalized_phone($values['phone']);$password=password_field('password');
+                $keys=login_keys($phone??'invalid');
+                if (!login_allowed($keys)) $errors[]='Too many attempts. Try again in 15 minutes.';
+                else {
+                    log_attempt($keys);
+                    if (!$phone||!valid_password($password)||$password!==password_field('confirm_password')) $errors[]='Enter a valid mobile number and matching password of 6–72 bytes.';
+                    elseif (!manager_guest_activate($phone,strtolower(field('code')),$password)) $errors[]='The mobile number or activation code is incorrect or expired.';
+                    else {flash('Account activated. Sign in to view your orders.');redirect('login');}
+                }
+            }
+            manager_activation_view($errors,$values);
+        } else {
+            $mode=$_GET['mode']??'pickup';
+            if (!is_string($mode)||!in_array($mode,['pickup','walkin'],true)) {http_response_code(404);exit('Unknown order type.');}
+            $raw=$_GET['request']??null;$request=null;$customer=null;$phone='';$searched=false;
+            if ($post&&field('step')==='create'&&($existing=manager_order_existing(field('booking_token')))) redirect('order-detail',['id'=>$existing]);
+            if ($raw!==null) {
+                $rid=is_string($raw)?catalog_id($raw):null;
+                if (!$rid||!($request=pickup_request_get($user,$rid))) {http_response_code(404);exit('Pickup request not found.');}
+                if ($request['status']==='converted') redirect('order-detail',['id'=>$request['order_id']]);
+                if ($request['status']!=='pending') {flash('This request is no longer pending.','warning');redirect('pickup-requests');}
+                $mode='pickup';$phone=$request['customer_phone'];$customer=manager_customer_phone($phone);$searched=true;
+            } elseif ($post) {
+                $phone=normalized_phone(field('phone'))??field('phone');
+                if (!normalized_phone($phone)) $errors[]='Enter a valid Indian mobile number.';
+                else {$customer=manager_customer_phone($phone);$searched=true;}
+            }
+            if ($customer&&($customer['role']!=='customer'||$customer['account_state']!=='active')) $errors[]='This mobile number belongs to the owner or a disabled/archived customer.';
+            if ($post&&field('step')==='create'&&$searched) {
+                [$values,$validation]=manager_order_values($mode,$customer,$request);
+                $errors=array_merge($errors,$validation);$token=field('booking_token');$quote=booking_find_quote($token);
+                if ($request&&($values['phone']!==$phone||$values['customer_id']!==(int)$request['user_id'])) $errors[]='Pickup request customer changed. Reload and try again.';
+                if ($quote===null) $errors[]='The price quote expired. Review the current rates before submitting again.';
+                if (!$errors) {
+                    try {
+                        $id=manager_order_create($user,$mode,$request,$token,$values,$quote);
+                        unset($_SESSION['booking_quotes'][$token]);flash('Clothes collected. Order created successfully.');
+                        redirect('order-detail',['id'=>$id]);
+                    } catch (DomainException|OutOfBoundsException $ex) {$errors[]=$ex->getMessage();}
+                }
+                unset($_SESSION['booking_quotes'][$token]);
+            }
+            manager_order_view($user,$mode,$customer,$request,$phone,$searched,$values,$errors);
+        }
     } elseif ($route === 'payment-settings') {
         $user = require_role('owner');
         if (!booking_ready() || !operations_ready()) operations_migration_view($user);
@@ -205,7 +302,10 @@ try {
         if (!$post) { http_response_code(405); header('Allow: POST'); exit('Method not allowed.'); }
         if (!$user) { http_response_code(403); exit('Sign in required.'); }
         $action=field('action');
-        if (!in_array($action,$user['role']==='owner'?['status','verify','reject','reset']:['select','submit'],true)) {
+        $allowed=$user['role']==='owner'?['status','verify','reject','reset']:['select','submit'];
+        $actionId=catalog_id(field('id'));
+        if ($user['role']==='owner'&&$actionId&&in_array($action,['select','submit'],true)&&manager_order_meta($actionId)) $allowed[]=$action;
+        if (!in_array($action,$allowed,true)) {
             http_response_code(403); exit('Action not allowed.');
         }
         if (!booking_ready() || !operations_ready()) operations_migration_view($user);
@@ -294,8 +394,10 @@ try {
             $page = is_string($pageRaw) ? (catalog_id($pageRaw) ?? 1) : 1;
             $filterRaw=$_GET['payment']??'';
             $filter=$user['role']==='owner'&&is_string($filterRaw)&&in_array($filterRaw,['unpaid','pending','paid'],true)&&operations_ready()?$filterRaw:'';
-            [$orders,$page,$pages] = booking_orders($user,$page,$filter);
-            booking_list_view($user,$orders,$page,$pages,$filter);
+            $statusRaw=$_GET['order_status']??'';
+            $statusFilter=$user['role']==='owner'&&manager_pickups_ready()&&is_string($statusRaw)&&in_array($statusRaw,['active','delivered'],true)?$statusRaw:'';
+            [$orders,$page,$pages] = booking_orders($user,$page,$filter,$statusFilter);
+            booking_list_view($user,$orders,$page,$pages,$filter,$statusFilter);
         } else {
             $idRaw = $_GET['id'] ?? '';
             $id = is_string($idRaw) ? catalog_id($idRaw) : null;
@@ -365,10 +467,10 @@ try {
             $errors[]='Enter a valid profile name (up to 100 bytes).';
         }
         owner_profile_view($user,$name,$errors);
-    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-address-edit','customer-address-delete'],true)) {
+    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-password-reset','customer-address-edit','customer-address-delete'],true)) {
         $user=require_role('owner');
         $method=$_SERVER['REQUEST_METHOD'];
-        $writeOnly=in_array($route,['customer-state','customer-address-delete'],true);
+        $writeOnly=in_array($route,['customer-state','customer-password-reset','customer-address-delete'],true);
         $allowed=$writeOnly?['POST']:($route==='customers'?['GET']:['GET','POST']);
         if (!in_array($method,$allowed,true)) { http_response_code(405); header('Allow: '.implode(', ',$allowed)); exit('Method not allowed.'); }
         if (!accounts_ready()) { accounts_migration_view($user); }
@@ -390,6 +492,13 @@ try {
                     try { $message=customer_change_state($id,$action);flash($message); }
                     catch (DomainException $ex) { flash($ex->getMessage(),'warning');redirect('customer-edit',['id'=>$id]); }
                     if ($message==='Customer deleted.') redirect('customers');
+                    redirect('customer-edit',['id'=>$id]);
+                } elseif ($route==='customer-password-reset') {
+                    if (field('confirm')!=='1') { http_response_code(400); exit('Verify the customer identity first.'); }
+                    try {
+                        customer_reset_password($id,password_field('password'),password_field('confirm_password'));
+                        flash('Customer password reset. All previous sign-ins have been revoked.');
+                    } catch (DomainException $ex) { flash($ex->getMessage(),'warning'); }
                     redirect('customer-edit',['id'=>$id]);
                 } elseif ($route==='customer-address-delete') {
                     $addressId=catalog_id(field('address_id'));

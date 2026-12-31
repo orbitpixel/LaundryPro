@@ -56,7 +56,7 @@ function customers_view(array $user,array $rows,string $query,string $state,int 
     </main><?php page_footer();
 }
 function customer_manage_view(array $user,array $customer,array $values,array $errors,array $addresses,int $orders): void {
-    $id=(int)$customer['id'];$state=$customer['account_state'];
+    $id=(int)$customer['id'];$state=$customer['account_state'];$hasHistory=$orders>0||pickup_request_history($id);
     page_header('Manage customer',$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
         <a class="back-link" href="<?=e(url('customers'))?>">← Customers</a>
@@ -64,6 +64,7 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
             <div><h1 class="page-title mb-1"><?=e($customer['name'])?></h1><p class="text-secondary mb-0">Customer #<?=e($id)?> · <?=e($orders)?> orders</p></div>
             <?php account_state_badge($state); ?>
         </div>
+        <?php if (manager_pickups_ready()): ?><section class="surface mb-3 d-flex justify-content-between align-items-center"><span>Outstanding balance (including unverified payments)</span><strong>₹<?=e(manager_customer_balance($id))?></strong></section><?php endif; ?>
         <div class="row g-3">
             <div class="col-lg-7"><section class="surface h-100"><h2 class="h5 mb-3">Customer information</h2><?php errors_view($errors); ?>
                 <form method="post" action="<?=e(url('customer-edit',['id'=>$id]))?>"><?=csrf_input()?>
@@ -73,16 +74,30 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
                 </form>
             </section></div>
             <div class="col-lg-5"><section class="surface h-100"><h2 class="h5 mb-3">Account access</h2>
+                <?php if (manager_guest($id)&&$state==='active'): ?><div class="alert alert-info"><strong>App access not activated</strong><p class="small mb-2">After verifying this customer's identity and mobile number in person, issue a private one-time activation code. The customer can set their password and view their existing orders.</p><form method="post" action="<?=e(url('guest-invite'))?>"><?=csrf_input()?><input type="hidden" name="id" value="<?=$id?>"><label class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="1" required> I verified the customer's identity and mobile number.</label><button class="btn btn-outline-secondary btn-sm" type="submit">Generate activation code</button></form></div><?php endif; ?>
+                <?php if ($state==='active'&&!manager_guest($id)): ?>
+                    <details class="mb-3 border rounded p-3">
+                        <summary class="fw-semibold">Reset password</summary>
+                        <form class="mt-3" method="post" action="<?=e(url('customer-password-reset',['id'=>$id]))?>">
+                            <?=csrf_input()?>
+                            <p class="text-secondary small">Set a new password only after verifying the customer's identity. This signs the customer out on all devices. Share the new password privately.</p>
+                            <div class="mb-3"><label class="form-label" for="new-password">New password</label><input class="form-control" id="new-password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required><small class="text-secondary">At least 6 characters (ASCII); maximum 72 bytes.</small></div>
+                            <div class="mb-3"><label class="form-label" for="confirm-password">Confirm new password</label><input class="form-control" id="confirm-password" name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></div>
+                            <div class="form-check mb-3"><input class="form-check-input" id="confirm-password-reset" name="confirm" value="1" type="checkbox" required><label class="form-check-label small" for="confirm-password-reset">I verified this customer's identity.</label></div>
+                            <button class="btn btn-primary" type="submit">Reset password</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
                 <p class="text-secondary small">Disabled or archived customers cannot sign in or continue using existing sessions. Existing orders and billing are not deleted.</p>
                 <form method="post" action="<?=e(url('customer-state',['id'=>$id]))?>"><?=csrf_input()?>
                     <input type="hidden" name="action" value="<?=$state==='active'?'disable':($state==='disabled'?'enable':'restore')?>">
                     <button class="btn <?=$state==='active'?'btn-outline-danger':'btn-primary'?>" type="submit"><?=$state==='active'?'Disable account':($state==='disabled'?'Enable account':'Restore account')?></button>
                 </form>
-                <?php if ($state!=='archived'): ?><hr><h3 class="h6"><?=$orders>0?'Archive customer':'Delete customer'?></h3>
-                    <p class="text-secondary small"><?=$orders>0?'This customer has order history. Archiving blocks access and preserves the records.':'Permanently remove this customer, saved addresses and remembered devices. This cannot be undone.'?></p>
+                <?php if ($state!=='archived'): ?><hr><h3 class="h6"><?=$hasHistory?'Archive customer':'Delete customer'?></h3>
+                    <p class="text-secondary small"><?=$hasHistory?'This customer has order history. Archiving blocks access and preserves the records.':'Permanently remove this customer, saved addresses and remembered devices. This cannot be undone.'?></p>
                     <form method="post" action="<?=e(url('customer-state',['id'=>$id]))?>"><?=csrf_input()?><input type="hidden" name="action" value="delete">
                         <div class="form-check mb-3"><input class="form-check-input" id="confirm-delete" name="confirm" value="1" type="checkbox" required><label class="form-check-label small" for="confirm-delete">I confirm this action.</label></div>
-                        <button class="btn btn-outline-danger" type="submit"><?=$orders>0?'Archive customer':'Delete customer'?></button>
+                        <button class="btn btn-outline-danger" type="submit"><?=$hasHistory?'Archive customer':'Delete customer'?></button>
                     </form><?php endif; ?>
             </section></div>
         </div>

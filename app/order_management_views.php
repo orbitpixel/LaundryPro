@@ -39,7 +39,7 @@ function order_action_fields(int $id,string $action): void {
     echo csrf_input(); ?><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="action" value="<?=e($action)?>"><?php
 }
 function order_timeline(array $order,array $events,bool $owner,?array $payment): void {
-    $progress=order_progression();$status=$order['status'];$index=array_search($status,$progress,true);
+    $progress=manager_order_meta((int)$order['id'])?['collected','processing','ready','delivered']:order_progression();$status=$order['status'];$index=array_search($status,$progress,true);
     $dates=['placed'=>$order['created_at']];$cancel=null;
     foreach ($events as $event) if ($event['event_type']==='status') {
         $dates[$event['new_state']]=$event['created_at'];
@@ -80,14 +80,14 @@ function order_timeline(array $order,array $events,bool $owner,?array $payment):
     </section><?php
 }
 function order_payment_panel(array $user,array $order,?array $payment): void {
-    $owner=$user['role']==='owner';$id=(int)$order['id'];$state=order_payment_status($order,$payment);$amount=$order['total_amount'];
+    $owner=$user['role']==='owner';$id=(int)$order['id'];$assisted=$owner&&manager_order_meta($id);$state=order_payment_status($order,$payment);$amount=$order['total_amount'];
     ?><section class="surface mb-3 order-payment-panel">
         <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3"><h2 class="h5 fw-bold mb-0">Payment</h2><?php order_status_badge($state); ?></div>
         <div class="payment-amount"><span class="text-secondary">Order total</span><strong>₹<?=e($amount)?></strong></div>
         <?php if ($state==='free'||$state==='cancelled'): ?>
             <p class="text-secondary small mb-0 mt-3"><?=$state==='free'?'This order has no charge.':'This order is cancelled. Do not send any payment.'?></p>
         <?php elseif (!$payment): ?>
-            <?php if ($owner): ?><p class="text-secondary mb-0 mt-3">The customer has not selected a payment method.</p>
+            <?php if ($owner&&!$assisted): ?><p class="text-secondary mb-0 mt-3">The customer has not selected a payment method.</p>
             <?php else: $settings=payment_settings(); ?>
                 <form method="post" action="<?=e(url('order-action'))?>" class="mt-3">
                     <?php order_action_fields($id,'select'); ?><fieldset><legend class="h6 fw-bold">Choose payment method</legend>
@@ -111,7 +111,7 @@ function order_payment_panel(array $user,array $order,?array $payment): void {
             <?php elseif ($state==='pending'): ?>
                 <?php if (!$owner): ?><div class="alert alert-info mb-0">Your reference is submitted. Do not pay again. The owner must independently verify the full bank credit.</div>
                 <?php else: ?>
-                    <p class="small text-secondary">A customer submitted this reference. Check the exact recipient, amount, reference and successful credit in your bank or UPI app. A reference alone is not proof of payment.</p>
+                    <p class="small text-secondary">A payment reference was submitted. Check the exact recipient, amount, reference and successful credit in your bank or UPI app. A reference alone is not proof of payment.</p>
                     <?php order_verify_form($order,$payment); ?>
                     <details class="order-cancel-box mt-3"><summary class="fw-semibold">Reject incorrect reference</summary>
                         <form class="mt-3" method="post" action="<?=e(url('order-action'))?>">
@@ -122,7 +122,7 @@ function order_payment_panel(array $user,array $order,?array $payment): void {
                 <?php endif; ?>
             <?php else: ?>
                 <?php if ($payment['rejection_reason']): ?><div class="alert alert-warning"><strong>Reference not verified</strong><p class="mb-0 small"><?=e($payment['rejection_reason'])?></p></div><?php endif; ?>
-                <?php if ($owner): ?><p class="small text-secondary mb-0">Waiting for the customer to submit their transaction reference. Do not mark this payment received without checking the bank credit.</p>
+                <?php if ($owner&&!$assisted): ?><p class="small text-secondary mb-0">Waiting for the customer to submit their transaction reference. Do not mark this payment received without checking the bank credit.</p>
                 <?php else: $uri=payment_uri($payment['upi_id'],$payment['payee_name'],(string)$amount,$id); ?>
                     <div class="payment-qr-box"><img class="payment-qr" alt="UPI payment QR for ₹<?=e($amount)?>" width="260" height="260" src="data:image/svg+xml;base64,<?=e(base64_encode(lp_qr_svg($uri)))?>"><strong>₹<?=e($amount)?></strong><small>Scan using a UPI app on another device.</small></div>
                     <a class="btn btn-outline-secondary w-100 mb-3" href="<?=e($uri)?>"><i class="bi bi-phone" aria-hidden="true"></i> Open UPI app on this phone</a>
@@ -159,7 +159,7 @@ function order_audit_view(array $events): void {
     ?><section class="surface mb-3"><h2 class="h5 fw-bold mb-3">Activity log</h2><ul class="order-audit-list">
         <?php foreach (array_reverse($events) as $event):
             $label=match($event['event_type']){
-                'status'=>booking_status_label($event['old_state']??'placed').' → '.booking_status_label($event['new_state']),
+                'status'=>$event['old_state']===null?booking_status_label($event['new_state']):booking_status_label($event['old_state']).' → '.booking_status_label($event['new_state']),
                 'payment_selected'=>payment_method_label($event['method']).' selected',
                 'payment_reset'=>payment_method_label($event['method']).' selection reset',
                 'invoice_issued'=>'Service invoice issued','receipt_issued'=>'Payment receipt issued','invoice_voided'=>'Service invoice voided',

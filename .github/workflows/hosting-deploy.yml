@@ -1,0 +1,46 @@
+name: LaundryPro PHP hosting package and deploy
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Package the app or deploy to the dedicated FTPS origin
+        required: true
+        default: package-only
+        type: choice
+        options:
+          - package-only
+          - deploy-ftps
+permissions:
+  contents: read
+concurrency:
+  group: laundrypro-hosting-deployment
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create and validate application package
+        run: python3 deployment/hosting.py package
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LaundryPro-hosting
+          path: dist/LaundryPro-hosting.zip
+          if-no-files-found: error
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'deploy-ftps'
+    needs: package
+    runs-on: ubuntu-latest
+    environment: laundrypro-production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload to verified dedicated PHP origin
+        env:
+          LP_FTPS_HOST: ${{ secrets.LAUNDRY_FTPS_HOST }}
+          LP_FTPS_USER: ${{ secrets.LAUNDRY_FTPS_USER }}
+          LP_FTPS_PASSWORD: ${{ secrets.LAUNDRY_FTPS_PASSWORD }}
+          LP_FTPS_DIRECTORY: ${{ secrets.LAUNDRY_FTPS_DIRECTORY }}
+          LP_DEPLOY_TARGET_TOKEN: ${{ secrets.LAUNDRY_DEPLOY_TARGET_TOKEN }}
+        run: python3 deployment/hosting.py upload

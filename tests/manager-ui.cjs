@@ -1,0 +1,42 @@
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const BASE = 'http://127.0.0.1:8000/index.php?r=';
+(async () => {
+  const browser=await chromium.launch({headless:true});
+  try {
+    const owner=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await owner.goto(BASE+'owner-login');
+    await owner.locator('#phone').fill('9876543212');
+    await owner.locator('#password').fill('test-password-123');
+    await Promise.all([owner.waitForURL(url=>url.searchParams.get('r')==='admin'),owner.getByRole('button',{name:'Sign in'}).click()]);
+    await owner.goto(BASE+'manager-order');
+    await owner.locator('#lookup-phone').fill('9000008011');
+    await Promise.all([owner.waitForNavigation(),owner.getByRole('button',{name:'Find customer'}).click()]);
+    assert.match(await owner.locator('main').innerText(),/Phase Eight Customer/);
+    const rate=owner.locator('[data-booking-row]').first();
+    const input=rate.locator('[data-booking-quantity]');
+    const paise=Number(await rate.getAttribute('data-paise'));
+    await rate.locator('[data-step="1"]').click();
+    await rate.locator('[data-step="1"]').click();
+    assert.equal(await input.inputValue(),'2');
+    assert.equal(await owner.locator('[data-booking-count]').innerText(),'2');
+    assert.equal(await owner.locator('[data-booking-total]').innerText(),new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(paise*2/100));
+    await owner.locator('#address_id').selectOption('new');
+    assert.equal(await owner.locator('[data-manager-new-address]').isVisible(),true);
+    assert.equal(await owner.locator('#new-address_line').evaluate(el=>el.required),true);
+    const service=await owner.locator('[data-manager-rate]').first().getAttribute('data-service');
+    await owner.locator('#service-filter').selectOption(service);
+    assert.equal(await owner.locator('[data-booking-count]').innerText(),'2');
+    assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true,'Owner pickup page must not overflow mobile viewport');
+    await owner.screenshot({path:'ui-test-output/phase8-manager-mobile.png',fullPage:true});
+    const customer=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await customer.goto(BASE+'login');
+    await customer.locator('#phone').fill('9000008011');await customer.locator('#password').fill('test-password-123');
+    await Promise.all([customer.waitForURL(url=>url.searchParams.get('r')==='dashboard'),customer.getByRole('button',{name:'Sign in'}).click()]);
+    await customer.goto(BASE+'book-pickup');
+    assert.equal(await customer.locator('[data-booking-quantity]').count(),0);
+    assert.equal(await customer.locator('#address_id').count(),1);
+    await customer.screenshot({path:'ui-test-output/phase8-customer-request.png',fullPage:true});
+    console.log('Phase 8 mobile UI: lookup, quantities, totals, address form, service filter and customer request passed.');
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exit(1)});

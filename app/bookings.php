@@ -104,6 +104,34 @@ function booking_existing(int $userId,string $token): ?int {
     return $id === false ? null : (int)$id;
 }
 
+function booking_locked_lines(PDO $pdo,array $quantities,array $quote): array {
+    if (!$quantities) throw new DomainException('Select at least one laundry item.');
+    $ids = array_keys($quantities);
+    $placeholders = implode(',',array_fill(0,count($ids),'?'));
+    $stmt = $pdo->prepare("SELECT p.id,p.amount,c.name category_name,i.name item_name,s.name service_name
+        FROM laundry_prices p JOIN laundry_items i ON i.id=p.item_id
+        JOIN laundry_categories c ON c.id=i.category_id
+        JOIN laundry_services s ON s.id=p.service_id
+        WHERE p.id IN ($placeholders) AND p.is_active=1 AND i.is_active=1 AND c.is_active=1 AND s.is_active=1
+        ORDER BY p.id FOR UPDATE");
+    $stmt->execute($ids);
+    $rates = $stmt->fetchAll();
+    if (count($rates)!==count($ids)) throw new DomainException('One or more selected rates are no longer available. Review the current price list.');
+    $total = 0;
+    $lines = [];
+    foreach ($rates as $rate) {
+        $id = (int)$rate['id'];
+        if (!isset($quote[$id]) || $quote[$id] !== booking_rate_snapshot($rate)) {
+            throw new DomainException('A selected price or catalogue entry has changed. Review the updated rates before submitting again.');
+        }
+        $qty = $quantities[$id];
+        $line = booking_paise($rate['amount'])*$qty;
+        $total += $line;
+        $lines[] = [$id,$rate['category_name'],$rate['item_name'],$rate['service_name'],$qty,$rate['amount'],booking_decimal($line)];
+    }
+    return [$lines,$total];
+}
+
 function booking_create(int $userId,string $token,array $values,array $quote): int {
     $pdo = db();
     $pdo->beginTransaction();
@@ -116,29 +144,7 @@ function booking_create(int $userId,string $token,array $values,array $quote): i
         if (!$address) throw new DomainException('Choose a saved pickup address belonging to your account.');
         if (!booking_date_valid($values['pickup_date'])) throw new DomainException('The pickup date is no longer available. Choose another date.');
         $quantities = $values['quantities'];
-        $ids = array_keys($quantities);
-        $placeholders = implode(',',array_fill(0,count($ids),'?'));
-        $stmt = $pdo->prepare("SELECT p.id,p.amount,c.name category_name,i.name item_name,s.name service_name
-            FROM laundry_prices p JOIN laundry_items i ON i.id=p.item_id
-            JOIN laundry_categories c ON c.id=i.category_id
-            JOIN laundry_services s ON s.id=p.service_id
-            WHERE p.id IN ($placeholders) AND p.is_active=1 AND i.is_active=1 AND c.is_active=1 AND s.is_active=1
-            ORDER BY p.id FOR UPDATE");
-        $stmt->execute($ids);
-        $rates = $stmt->fetchAll();
-        if (count($rates)!==count($ids)) throw new DomainException('One or more selected rates are no longer available. Review the current price list.');
-        $total = 0;
-        $lines = [];
-        foreach ($rates as $rate) {
-            $id = (int)$rate['id'];
-            if (!isset($quote[$id]) || $quote[$id] !== booking_rate_snapshot($rate)) {
-                throw new DomainException('A selected price or catalogue entry has changed. Review the updated rates before submitting again.');
-            }
-            $qty = $quantities[$id];
-            $line = booking_paise($rate['amount'])*$qty;
-            $total += $line;
-            $lines[] = [$id,$rate['category_name'],$rate['item_name'],$rate['service_name'],$qty,$rate['amount'],booking_decimal($line)];
-        }
+        [$lines,$total] = booking_locked_lines($pdo,$quantities,$quote);
         $stmt = $pdo->prepare('INSERT INTO laundry_orders
             (user_id,request_key,address_id,pickup_label,pickup_address_line,pickup_locality,pickup_city,pickup_state,pickup_postal_code,pickup_landmark,pickup_date,pickup_slot,notes,total_quantity,total_amount)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -160,7 +166,7 @@ function booking_create(int $userId,string $token,array $values,array $quote): i
     }
 }
 
-function booking_orders(array $user,int $page,string $filter=''): array {
+function booking_orders(array $user,int $page,string $filter='',string $statusFilter=''): array {
     $owner = $user['role']==='owner';
     $ready=operations_ready();
     $join=$ready?' LEFT JOIN laundry_payments p ON p.order_id=o.id':'';
@@ -171,6 +177,8 @@ function booking_orders(array $user,int $page,string $filter=''): array {
         $conditions[]="($paymentState)=?";
         $args[]=$filter;
     }
+    if ($owner&&$statusFilter==='active') $conditions[]="o.status IN ('placed','confirmed','collected','processing','ready')";
+    if ($owner&&$statusFilter==='delivered') $conditions[]="o.status='delivered'";
     $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
     $stmt = db()->prepare('SELECT COUNT(*) FROM laundry_orders o'.$join.$where);
     $stmt->execute($args);

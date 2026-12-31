@@ -1,4 +1,4 @@
-# LaundryPro — Phase 7
+# LaundryPro — Phase 8
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
@@ -6,9 +6,26 @@ Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintai
 
 For a disposable free-quota GitHub Codespaces test environment, see [the preview setup guide](.devcontainer/README.md). It automatically starts PHP with an isolated MySQL database and sample prices. It does not replace permanent PHP/MySQL hosting.
 
+## Phase 8 — Manager-assisted pickups and walk-in orders
+
+After backing up an existing database, import **only** `database/migrations/009_manager_pickups.sql` (after migrations 002–008). New installations import it after 008 as well. The additive migration can be safely repeated; existing orders, prices, invoices and payment records stay unchanged. Until 009 is installed, the old customer booking flow remains available.
+
+- **Owner / manager → Create pickup**: search by Indian mobile number; choose a saved address or add a new one. New contacts need only a name and mobile number, plus their pickup address. Walk-in orders need no residential address. Use the existing owner login (no extra staff role in this release).
+- **Customer → Book pickup**: choose a saved address, date, time and optional instructions only. The unpriced request is listed under Pickup requests and does not become a billable order until the manager counts and confirms the garments. Customers and the manager may cancel pending requests; repeated submissions are idempotent.
+- **Pickup requests → Count & collect**: open the customer's request snapshot, enter actual garment/service quantities and optional per-rate care instructions; choose an expected delivery/collection date. Direct pickups and walk-ins use the same pricing engine. Final totals are checked against active catalogue prices and the current quote inside a transaction. After confirming physical collection, the actual order starts as Collected, with immutable price/address snapshots. Invoices are issued automatically when business details are configured.
+- **Orders / Delivery queue**: filter active and delivered orders, filter pickup/delivery queues to today, view individual outstanding customer balances, track expected dates, and use the existing processing, ready and delivered workflow. Manager-created orders support owner-side cash/UPI method selection and reference entry; the owner must independently verify full payment before delivery. Payment and invoice/receipt records use the existing tables and rules. Share order summary opens WhatsApp with prefilled text; nothing is sent automatically.
+- **Customer access**: guest contacts have unusable random passwords; registering with their phone alone cannot claim their order history. On the customer profile, an owner who has verified identity and mobile number in person may generate a one-time activation code (24 hours, stored hashed). Give it privately to the customer, who uses Activate account from the login screen to choose a password. Reissuing a code, changing the phone, or disabling access revokes the old code. SMS OTP delivery is not integrated.
+- No invoice, price or payment is created for an uncollected request. Pending requests appear in the dedicated pickup queue and dashboard count, not the existing order-based reports or order notification inbox. Collected orders use the existing in-app notifications; WhatsApp sending, online payment verification and SMS remain manual. Collected quantities are final when confirmed; no retrospective invoice alteration is introduced.
+
+### XAMPP upgrade
+
+1. Back up your existing database and pull the merged changes.
+2. Select the same database in phpMyAdmin and import only `009_manager_pickups.sql`.
+3. Sign in via owner login and use Create pickup, Walk-in order or Pickup requests. Test a new customer's order and a registered customer's request before real use.
+
 ## Phase 1 scope
 
-- Customer registration and mobile-number/password sign-in.
+- Customer registration and mobile-number/password sign-in. Customer passwords require 6–72 bytes (at least six standard ASCII characters) for registration, guest activation and administrative resets. Longer passwords are recommended. The privileged owner password keeps its original 10–72-byte requirement.
 - Optional 30-day remembered device sign-in; hashed and rotated persistent tokens; owner login never uses a remembered-device token.
 - Single owner account created through CLI; distinct owner portal and server-enforced role checks.
 - Customer-specific address create, list, update, and delete.
@@ -50,7 +67,7 @@ For a disposable free-quota GitHub Codespaces test environment, see [the preview
 ## Owner profile and customer administration
 
 - **My profile** lets the existing owner change their display name; their sign-in number and single-owner role are unchanged. The **Business details** page continues to manage the trading name and shop/billing address.
-- **Customers** in the owner sidebar supports paginated name/phone search, active/disabled/archived filters, customer name/mobile editing and managing saved pickup addresses (add, edit and delete). Changing the mobile number revokes existing sessions and remembered devices. Password changes and additional admin accounts are not included.
+- **Customers** in the owner sidebar supports paginated name/phone search, active/disabled/archived filters, customer name/mobile editing and managing saved pickup addresses (add, edit and delete). Changing the mobile number revokes existing sessions and remembered devices. The existing owner (admin/manager) can reset an active registered customer’s password in **Customers → Manage customer → Account access → Reset password** after verifying their identity. The new password is hashed, all earlier sessions and remembered devices are revoked, and the customer must sign in using the new password. Guest customers must complete the existing activation flow first. Disabled and archived accounts must be re-enabled or restored before resetting their password. No new migration or separate admin/manager role is introduced.
 - The owner can disable and re-enable customer accounts. Disabled or archived users cannot sign in, restore a remembered device, or continue an existing authenticated session after access changes. Re-enabled/restored customers must sign in again.
 - A confirmed **Delete customer** action permanently removes an account with no order history, including its saved addresses and remembered tokens. For accounts with order history, the same action archives the account instead. It retains order/payment/billing history and the registered phone number. Archived customers can explicitly be restored.
 - All customer mutations are owner-only, CSRF-protected, account-scoped and transactional. The owner account cannot be edited, disabled or deleted through customer management. Previously booked address and billing snapshots remain intact.
@@ -202,6 +219,8 @@ Keep your existing `config.local.php` and database. The local `base_path` must r
 The root Apache rules disable directory listings and allow only the redirect and public directory. Ensure Apache's rewrite module is enabled and the project directory permits `AllowOverride All` (the usual XAMPP configuration). If Apache is configured to ignore .htaccess, these access restrictions will not apply; do not expose the project to a network in that state. In production, set the document root directly to `public/` and do not serve the root redirect or private project files.
 
 ## Hosting
+
+For dedicated Paper Mug Lab PHP/MySQL hosting, see [the manual hosting deployment guide](deployment/README.md). It includes a clean application ZIP, optional manual FTPS deployment and origin/Cloudflare checks. Do not deploy the PHP repository as a static Cloudflare Worker.
 
 Point the Apache virtual host document root at the project's `public/` directory. Never expose `app/`, `bin/`, `database/` or configuration files over HTTP. Use HTTPS, keep secure_cookies true, disable PHP display_errors, and protect credentials and backups. Run `php bin/cleanup.php` daily using a scheduled job. Rate limiting counts failed and successful attempts for 15 minutes; configure a trusted proxy/rate limiter in production. Never rely on a client-supplied forwarded IP header.
 

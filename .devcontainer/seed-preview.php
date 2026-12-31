@@ -11,6 +11,16 @@ $pdo = db();
 if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'laundrypro_preview') {
     throw new RuntimeException('Unexpected preview database.');
 }
+// Docker initializes migrations for a new volume only. Apply the additive
+// Phase 8 migration on existing preview volumes as well, before retaining users.
+// This specific migration consists only of four CREATE TABLE IF NOT EXISTS statements.
+$migration = file_get_contents(dirname(__DIR__) . '/database/migrations/009_manager_pickups.sql');
+if ($migration === false) {
+    throw new RuntimeException('Phase 8 preview migration is missing.');
+}
+foreach (explode(';', $migration) as $statement) {
+    if (trim($statement) !== '') $pdo->exec($statement);
+}
 $credentialFile = rtrim((string)getenv('HOME'), '/') . '/.laundrypro-preview-credentials.json';
 if (!is_dir(dirname($credentialFile)) || dirname($credentialFile) === '/') {
     throw new RuntimeException('No private home directory.');

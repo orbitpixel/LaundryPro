@@ -79,6 +79,7 @@ function customer_state_write(PDO $pdo,int $id,string $state): void {
     $pdo->prepare('INSERT INTO laundry_customer_access(user_id,state,session_version) VALUES(?,?,1)
         ON DUPLICATE KEY UPDATE state=VALUES(state),session_version=session_version+1')->execute([$id,$state]);
     account_revoke_devices($pdo,$id);
+    if (manager_guest($id)) $pdo->prepare('UPDATE laundry_guest_customers SET activation_hash=NULL,expires_at=NULL WHERE user_id=?')->execute([$id]);
 }
 function customer_update(int $id,array $values): void {
     $pdo=db();$pdo->beginTransaction();
@@ -86,11 +87,33 @@ function customer_update(int $id,array $values): void {
         $customer=customer_lock($pdo,$id);
         $pdo->prepare("UPDATE users SET name=?,phone=? WHERE id=? AND role='customer'")->execute([$values['name'],$values['phone'],$id]);
         // Changing a sign-in identifier must revoke old sessions and remembered devices.
-        if ($values['phone']!==$customer['phone']) customer_state_write($pdo,$id,$customer['state']);
+        if ($values['phone']!==$customer['phone']) {
+            customer_state_write($pdo,$id,$customer['state']);
+        }
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         if ($ex instanceof PDOException&&$ex->getCode()==='23000') throw new DomainException('This mobile number is already registered.');
+        throw $ex;
+    }
+}
+/** Replace a registered customer's password and invalidate all earlier sign-ins atomically. */
+function customer_reset_password(int $id,string $password,string $confirmation): void {
+    if (!accounts_ready()) throw new DomainException('Complete customer management setup first.');
+    if (!valid_password($password)) throw new DomainException('Choose a password of 6–72 bytes.');
+    if ($password!==$confirmation) throw new DomainException('Passwords do not match.');
+    $hash=password_hash($password,PASSWORD_DEFAULT);
+    $pdo=db();$pdo->beginTransaction();
+    try {
+        $customer=customer_lock($pdo,$id);
+        if ($customer['state']!=='active') throw new DomainException('Only active customers can have their password reset.');
+        if (manager_guest($id)) throw new DomainException('Activate this customer account before resetting its password.');
+        $pdo->prepare("UPDATE users SET password_hash=? WHERE id=? AND role='customer'")->execute([$hash,$id]);
+        // Keep the account active, advance its session version and revoke remembered devices.
+        customer_state_write($pdo,$id,$customer['state']);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         throw $ex;
     }
 }
@@ -113,7 +136,7 @@ function customer_change_state(int $id,string $action): string {
                 // Locking the user serializes against new bookings and the FK prevents
                 // deletion of an account with history even if another request races.
                 if (!booking_ready()) throw new DomainException('Complete the booking database setup before deleting customers.');
-                if (customer_order_count($id,$pdo)>0) {
+                if (customer_order_count($id,$pdo)>0||pickup_request_history($id,$pdo)) {
                     if ($state==='archived') throw new DomainException('This customer is already archived.');
                     customer_state_write($pdo,$id,'archived');
                     $message='Customer archived. Existing orders and billing records are retained.';

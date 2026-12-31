@@ -1,6 +1,6 @@
 # Free temporary testing URL using GitHub Codespaces
 
-This is an isolated developer/demo environment, not production hosting. It uses PHP 8.3, a dedicated local MySQL 8 service, all migrations, starter items/services, generated demo account credentials and sample prices. No real customer data is imported. UPI is disabled; do not enter real payment details or personal data.
+This is an isolated developer/demo environment, not production hosting. It uses PHP 8.3, a dedicated local MySQL 8 service, all migrations, starter items/services, generated demo account credentials and sample prices. Existing demo volumes automatically receive the additive Phase 8 migration on startup without resetting demo accounts or orders. No real customer data is imported. UPI is disabled; do not enter real payment details or personal data.
 
 1. On GitHub open LaundryPro → Code → Codespaces → Create codespace on main (or create it from the preview branch before merging). Choose the smallest available machine and verify your included Codespaces usage/billing settings to avoid charges. Wait for the container and database to finish initializing.
 2. The Compose app container starts PHP served from public/ automatically, with a health check; the post-start hook waits for readiness. In the Codespace terminal run `cat ~/.laundrypro-preview-credentials.json` to see your randomly generated admin/customer passwords and demo phone numbers. These are not committed to GitHub.
