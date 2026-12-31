@@ -7,6 +7,25 @@ function errors_view(array $errors): void {
     if (!$errors) return;
     ?><div class="alert alert-danger" role="alert"><strong>Please check the following:</strong><ul class="mb-0 mt-2"><?php foreach ($errors as $error): ?><li><?=e($error)?></li><?php endforeach; ?></ul></div><?php
 }
+function customer_install_view(): void {
+    ?>
+    <section class="surface lp-pwa-install mt-3" data-install-card hidden>
+        <div><h2 class="h6 fw-bold mb-1"><?=e(app_brand_name())?> on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
+        <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
+    </section>
+    <dialog class="lp-install-dialog" data-install-dialog aria-labelledby="install-dialog-title" aria-describedby="install-dialog-copy install-dialog-instructions">
+        <img class="lp-install-icon" src="<?=e(asset('icons/app-192.png'))?>" alt="" width="56" height="56">
+        <h2 id="install-dialog-title">Add <?=e(app_brand_name())?> to your home screen</h2>
+        <p id="install-dialog-copy">Book pickups and track your orders directly from your home screen.</p>
+        <p id="install-dialog-instructions" class="lp-install-instructions" data-install-instructions hidden></p>
+        <div class="lp-install-actions">
+            <button class="btn btn-primary w-100" type="button" data-install-confirm>Add to Home Screen</button>
+            <button class="btn btn-outline-secondary w-100" type="button" data-install-dismiss>Not now</button>
+        </div>
+    </dialog>
+    <?php
+}
 function auth_view(string $route,array $errors,array $values): void {
     $register = $route === 'register';
     $owner = $route === 'owner-login';
@@ -38,7 +57,9 @@ function auth_view(string $route,array $errors,array $values): void {
 <?php if (!$owner&&manager_pickups_ready()): ?><p class="small mt-3">Already a laundry customer without app access? <a href="<?=e(url('activate-customer'))?>">Activate your account</a>.</p><?php endif; ?>
 <p class="mt-4 mb-0 text-center"><?php if ($owner): ?><a href="<?=e(url('login'))?>">Customer sign in</a><?php elseif ($register): ?>Already registered? <a href="<?=e(url('login'))?>">Sign in</a><?php else: ?>New to <?=e(app_brand_name())?>? <a href="<?=e(url('register'))?>">Create account</a><?php endif; ?></p>
 </div></section>
-</div></main>
+</div>
+<?php if ($route==='login') customer_install_view(); ?>
+</main>
 <?php page_footer();
 }
 function customer_dashboard(array $user,array $addresses): void {
@@ -52,21 +73,7 @@ function customer_dashboard(array $user,array $addresses): void {
         <p class="mb-3"><?=manager_pickups_ready()?'Choose your pickup address and time. We will count your clothes at collection.':'Choose clothes, quantities and a pickup time.'?></p>
         <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
     </section>
-    <section class="surface lp-pwa-install mt-3" data-install-card hidden>
-        <div><h2 class="h6 fw-bold mb-1"><?=e(app_brand_name())?> on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
-        <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
-        <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
-    </section>
-    <dialog class="lp-install-dialog" data-install-dialog aria-labelledby="install-dialog-title" aria-describedby="install-dialog-copy install-dialog-instructions">
-        <img class="lp-install-icon" src="<?=e(asset('icons/app-192.png'))?>" alt="" width="56" height="56">
-        <h2 id="install-dialog-title">Add <?=e(app_brand_name())?> to your home screen</h2>
-        <p id="install-dialog-copy">Book pickups and track your orders directly from your home screen.</p>
-        <p id="install-dialog-instructions" class="lp-install-instructions" data-install-instructions hidden></p>
-        <div class="lp-install-actions">
-            <button class="btn btn-primary w-100" type="button" data-install-confirm>Add to Home Screen</button>
-            <button class="btn btn-outline-secondary w-100" type="button" data-install-dismiss>Not now</button>
-        </div>
-    </dialog>
+    <?php customer_install_view(); ?>
     <div class="customer-quick-links mt-3">
         <a class="surface customer-quick-link" href="<?=e(url('price-list'))?>"><span><?=layout_icon('prices')?></span><strong>View prices</strong></a>
         <a class="surface customer-quick-link" href="<?=e(url('orders'))?>"><span><?=layout_icon('orders')?></span><strong>My orders</strong></a>
