@@ -11,7 +11,7 @@ foreach (['owner','customer'] as $role) {
     $hash=$stmt->fetchColumn();
     if (!is_string($hash)||!password_verify($credentials[$role.'_password'],$hash)) throw new RuntimeException('Account was not seeded correctly');
 }
-foreach (['laundry_prices','laundry_orders','laundry_payments','laundry_invoices','laundry_invoice_number_settings','laundry_pickup_requests','laundry_manager_orders','laundry_manager_line_notes','laundry_guest_customers'] as $table) {
+foreach (['laundry_prices','laundry_orders','laundry_payments','laundry_invoices','laundry_invoice_number_settings','laundry_pickup_requests','laundry_manager_orders','laundry_manager_line_notes','laundry_guest_customers','laundry_pwa_devices'] as $table) {
     $pdo->query("SELECT COUNT(*) FROM $table");
 }
 if (!(int)$pdo->query('SELECT COUNT(*) FROM laundry_prices')->fetchColumn()) throw new RuntimeException('No sample prices');

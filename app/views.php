@@ -9,19 +9,22 @@ function errors_view(array $errors): void {
 }
 function customer_install_view(): void {
     ?>
-    <section class="surface lp-pwa-install mt-3" data-install-card hidden>
-        <div><h2 class="h6 fw-bold mb-1"><?=e(app_brand_name())?> on your device</h2><p class="text-secondary mb-0">Open the app from your home screen.</p></div>
-        <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
-        <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
+    <section class="lp-pwa-install" aria-label="Install the app" data-install-card hidden>
+        <div class="lp-install-summary">
+            <img src="<?=e(asset('icons/app-192.png'))?>" alt="" width="44" height="44">
+            <div><h2><?=e(app_brand_name())?> on your home screen</h2><p>Book pickups and track orders faster.</p></div>
+        </div>
+        <div class="lp-install-bar-actions">
+            <button class="btn btn-primary" type="button" data-install-button>Add to Home Screen</button>
+            <button class="btn btn-outline-secondary" type="button" data-install-not-now>Not now</button>
+        </div>
     </section>
-    <dialog class="lp-install-dialog" data-install-dialog aria-labelledby="install-dialog-title" aria-describedby="install-dialog-copy install-dialog-instructions">
+    <dialog class="lp-install-dialog" data-install-dialog aria-labelledby="install-dialog-title" aria-describedby="install-dialog-instructions">
         <img class="lp-install-icon" src="<?=e(asset('icons/app-192.png'))?>" alt="" width="56" height="56">
         <h2 id="install-dialog-title">Add <?=e(app_brand_name())?> to your home screen</h2>
-        <p id="install-dialog-copy">Book pickups and track your orders directly from your home screen.</p>
-        <p id="install-dialog-instructions" class="lp-install-instructions" data-install-instructions hidden></p>
+        <p id="install-dialog-instructions" class="lp-install-instructions" data-install-instructions></p>
         <div class="lp-install-actions">
-            <button class="btn btn-primary w-100" type="button" data-install-confirm>Add to Home Screen</button>
-            <button class="btn btn-outline-secondary w-100" type="button" data-install-dismiss>Not now</button>
+            <button class="btn btn-primary w-100" type="button" data-install-dismiss>Got it</button>
         </div>
     </dialog>
     <?php
@@ -73,7 +76,6 @@ function customer_dashboard(array $user,array $addresses): void {
         <p class="mb-3"><?=manager_pickups_ready()?'Choose your pickup address and time. We will count your clothes at collection.':'Choose clothes, quantities and a pickup time.'?></p>
         <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
     </section>
-    <?php customer_install_view(); ?>
     <div class="customer-quick-links mt-3">
         <a class="surface customer-quick-link" href="<?=e(url('price-list'))?>"><span><?=layout_icon('prices')?></span><strong>View prices</strong></a>
         <a class="surface customer-quick-link" href="<?=e(url('orders'))?>"><span><?=layout_icon('orders')?></span><strong>My orders</strong></a>

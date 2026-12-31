@@ -20,10 +20,15 @@
 .lp-notice-action{margin:0;flex:0 0 auto}
 .lp-notice-preferences{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .lp-notice-preferences[hidden],.lp-pwa-install[hidden],.lp-notice-count[hidden]{display:none!important}
-.lp-pwa-install{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.lp-pwa-install p{font-size:.85rem}
-.lp-pwa-install .btn{flex:0 0 auto}
-.lp-pwa-install [data-install-help]{flex-basis:100%}
+.lp-pwa-install{position:fixed;z-index:1030;inset:auto 0 0;margin-inline:auto;width:min(100%,var(--customer-width,480px));padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));background:#fff;color:var(--ink);border-top:1px solid #dce7df;box-shadow:0 -6px 24px #173c251c;display:grid;gap:12px}
+.lp-install-summary{display:flex;align-items:center;gap:12px;min-width:0}
+.lp-install-summary img{border-radius:11px;flex-shrink:0}
+.lp-install-summary h2{font-size:1rem;font-weight:750;line-height:1.3;margin:0 0 3px;overflow-wrap:anywhere}
+.lp-install-summary p{font-size:.8rem;color:#425d54;margin:0}
+.lp-install-bar-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.lp-install-bar-actions .btn{min-height:44px;font-size:.84rem;padding-inline:10px;white-space:normal}
+.customer-app.lp-install-visible .customer-shell{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
+@media(display-mode:standalone){.lp-pwa-install{display:none!important}}
 /* Native modal: responsive, keyboard-accessible, customer-only install sheet. */
 .lp-install-dialog{position:fixed;inset:auto 0 0;margin:0 auto max(12px,env(safe-area-inset-bottom,0px));padding:24px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:22px;width:min(420px,calc(100% - 24px));max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 16px 60px #103e3440;text-align:left}
 .lp-install-dialog:not([open]),.lp-install-dialog [hidden]{display:none!important}

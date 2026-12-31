@@ -50,6 +50,8 @@ jobs:
         run: python3 deployment/hosting.py package
       - name: Unit checks
         run: php tests/unit.php
+      - name: PWA controller checks
+        run: node tests/pwa-state.cjs
       - name: QR reference verification
         run: |
           python3 -m venv /tmp/laundrypro-qr-tests
@@ -78,7 +80,7 @@ jobs:
             if curl --silent --fail http://127.0.0.1:8000/index.php >/dev/null; then break; fi
             sleep 1
           done
-          LP_TEST_APPLY_BILLING_MIGRATION=1 LP_TEST_APPLY_NOTIFICATIONS_MIGRATION=1 LP_TEST_APPLY_CUSTOMER_MIGRATION=1 LP_TEST_APPLY_PREFIX_MIGRATION=1 python3 tests/integration.py
+          LP_TEST_APPLY_BILLING_MIGRATION=1 LP_TEST_APPLY_NOTIFICATIONS_MIGRATION=1 LP_TEST_APPLY_CUSTOMER_MIGRATION=1 LP_TEST_APPLY_PREFIX_MIGRATION=1 LP_TEST_APPLY_PWA_MIGRATION=1 python3 tests/integration.py
           node tests/ui-smoke.cjs
           python3 tests/manager-pickups.py
           node tests/manager-ui.cjs

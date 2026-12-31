@@ -1,102 +1,71 @@
 'use strict';
 const assert=require('node:assert/strict');
 const path=require('node:path');
-
+const android='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36';
 const iphone='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-const android='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
-async function checkInstallPopup(browser,dashboardUrl,storageState,out){
-    async function mobileContext(userAgent,standalone=false){
-        const context=await browser.newContext({userAgent,isMobile:true,hasTouch:true,viewport:{width:320,height:700},storageState});
-        await context.addInitScript(standalone=>{
-            // Browser installation is not available consistently in headless CI.
-            // Simulate the documented native event below; leave actual UI logic intact.
+async function checkLoginInstallBanner(browser,base,signedInStorage,out){
+    async function mobileContext(userAgent=android,storageState,standalone=false){
+        const context=await browser.newContext({userAgent,isMobile:true,hasTouch:true,viewport:{width:390,height:844},storageState});
+        await context.addInitScript(({standalone})=>{
+            // Use controlled prompt events rather than Chromium's own native UI.
             window.addEventListener('beforeinstallprompt',event=>{
                 if(event.isTrusted){event.preventDefault();event.stopImmediatePropagation();}
             },true);
             if(standalone)Object.defineProperty(navigator,'standalone',{value:true});
-        },standalone);
+        },{standalone});
         return context;
     }
-    const ios=await mobileContext(iphone);
-    try{
-        const page=await ios.newPage();
-        await page.goto(dashboardUrl,{waitUntil:'domcontentloaded'});
-        const popup=page.getByRole('dialog');
-        await popup.waitFor({state:'visible'});
-        assert.match(await popup.locator('[data-install-instructions]').textContent(),/Share.*Add to Home Screen.*Open as Web App/);
-        assert.ok(await popup.getByRole('button',{name:'Got it',exact:true}).isVisible());
-        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Install sheet does not overflow 320px');
-        if(out)await page.screenshot({path:path.join(out,'customer-install-ios.png')});
-        await popup.getByRole('button',{name:'Not now',exact:true}).click();
-        await popup.waitFor({state:'hidden'});
-        await page.reload({waitUntil:'domcontentloaded'});
-        await page.waitForTimeout(1600);
-        assert.equal(await popup.isVisible(),false,'Dismissed popup is snoozed after refresh');
-        await page.locator('[data-install-button]').click();
-        await popup.waitFor({state:'visible'});
-        await page.keyboard.press('Escape');
-        await popup.waitFor({state:'hidden'});
-        assert.equal(await page.locator('[data-install-card]').isVisible(),true,'Manual install card remains available');
-    }finally{await ios.close();}
-
-    const chrome=await mobileContext(android);
+    async function status(page){
+        return page.evaluate(async()=>{
+            const {pwaStateUrl,pwaCsrf}=document.body.dataset;
+            const response=await fetch(pwaStateUrl,{method:'POST',body:new URLSearchParams({csrf:pwaCsrf,action:'status'})});
+            return response.json();
+        });
+    }
+    async function waitForStatus(page,predicate){
+        for(let attempt=0;attempt<30;attempt++){
+            const state=await status(page);
+            if(predicate(state))return state;
+            await page.waitForTimeout(100);
+        }
+        assert.fail('Expected persisted PWA device state');
+    }
+    const chrome=await mobileContext();
     try{
         const page=await chrome.newPage();
-        await page.goto(dashboardUrl,{waitUntil:'domcontentloaded'});
-        await page.locator('[data-install-card]').waitFor({state:'visible'});
-        await page.evaluate(()=>{
-            window.installPromptCalls=0;
-            const event=new Event('beforeinstallprompt',{cancelable:true});
-            event.prompt=async()=>{window.installPromptCalls++;};
-            event.userChoice=Promise.resolve({outcome:'accepted'});
-            window.dispatchEvent(event);
-        });
-        const popup=page.getByRole('dialog');
-        await popup.waitFor({state:'visible'});
-        assert.equal(await page.evaluate(()=>window.installPromptCalls),0,'No native prompt without customer interaction');
-        assert.equal(await popup.locator('[data-install-instructions]').isVisible(),false,'Manual steps are hidden when native install is available');
-        if(out)await page.screenshot({path:path.join(out,'customer-install-android.png')});
-        await popup.getByRole('button',{name:'Add to Home Screen',exact:true}).click();
-        await page.locator('[data-install-card]').waitFor({state:'hidden'});
-        assert.equal(await page.evaluate(()=>window.installPromptCalls),1,'Native install runs once on explicit action');
+        await page.goto(base+'login',{waitUntil:'domcontentloaded'});
+        const bar=page.locator('[data-install-card]');
+        await bar.waitFor({state:'visible'});
+        assert.equal(await page.getByRole('dialog').isVisible(),false,'No automatic popup');
+        assert.equal(await bar.evaluate(el=>getComputedStyle(el).position),'fixed');
+        assert.equal(await bar.evaluate(el=>Math.round(el.getBoundingClientRect().bottom)),844);
+        await page.setViewportSize({width:320,height:700});
+        assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth));
+        await page.setViewportSize({width:390,height:844});
+        if(out)await page.screenshot({path:path.join(out,'customer-login-install-sticky.png')});
+        await bar.getByRole('button',{name:'Not now',exact:true}).click();
+        await bar.waitFor({state:'hidden'});
+        const dismissed=await waitForStatus(page,s=>s.dismissed_until>Date.now()/1000);
+        assert.equal(dismissed.installed,false);
+        assert.ok(dismissed.dismissed_until-Date.now()/1000>86380);
+        await page.evaluate(()=>localStorage.clear());
         await page.reload({waitUntil:'domcontentloaded'});
-        await page.waitForTimeout(1600);
-        assert.equal(await page.locator('[data-install-card]').isVisible(),false,'Accepted installation suppresses reminders');
-        assert.equal(await popup.isVisible(),false);
+        await waitForStatus(page,s=>s.dismissed_until===dismissed.dismissed_until);
+        await page.waitForTimeout(300);
+        assert.equal(await bar.isVisible(),false,'DB snooze survives local storage clearing');
+        // Expiry simulation: advance the browser clock beyond the persisted deadline.
+        await page.clock.setFixedTime(new Date((dismissed.dismissed_until+1)*1000));
+        await page.reload({waitUntil:'domcontentloaded'});
+        await bar.waitFor({state:'visible'});
     }finally{await chrome.close();}
 
-    const installed=await mobileContext(iphone,true);
+    const native=await mobileContext();
     try{
-        const page=await installed.newPage();
-        await page.goto(dashboardUrl,{waitUntil:'domcontentloaded'});
-        await page.waitForTimeout(1600);
-        assert.equal(await page.locator('[data-install-card]').isVisible(),false,'Standalone mode hides the install card');
-        assert.equal(await page.getByRole('dialog').isVisible(),false,'No popup in already-installed mode');
-    }finally{await installed.close();}
-    console.log('PWA mobile popup: iOS instructions, Android native prompt, snooze, manual reopening, Escape and installed-mode checks passed.');
-}
-// Regression: the install sheet must work before login and share its dismissal
-// state with the authenticated dashboard in the same mobile browser.
-async function checkLoginInstallPopup(browser,base,phone,password,out){
-    const context=await browser.newContext({userAgent:android,isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
-    await context.addInitScript(()=>{
-        // Force the manual fallback initially, then simulate native eligibility.
-        window.addEventListener('beforeinstallprompt',event=>{
-            if(event.isTrusted){event.preventDefault();event.stopImmediatePropagation();}
-        },true);
-    });
-    try{
-        const page=await context.newPage();
-        await page.bringToFront();
-        await page.goto(base+'owner-login',{waitUntil:'domcontentloaded'});
-        assert.equal(await page.locator('[data-install-dialog]').count(),0,'Owner sign-in has no customer popup');
+        const page=await native.newPage();
         await page.goto(base+'login',{waitUntil:'domcontentloaded'});
-        const popup=page.getByRole('dialog');
-        await popup.waitFor({state:'visible'});
-        assert.match(await popup.locator('[data-install-instructions]').textContent(),/browser menu.*Add to Home screen/);
-        assert.equal(await page.locator('[data-install-dialog]').count(),1);
-        if(out)await page.screenshot({path:path.join(out,'customer-login-install-android.png')});
+        const bar=page.locator('[data-install-card]');
+        await bar.waitFor({state:'visible'});
         await page.evaluate(()=>{
             window.installPromptCalls=0;
             const event=new Event('beforeinstallprompt',{cancelable:true});
@@ -104,22 +73,64 @@ async function checkLoginInstallPopup(browser,base,phone,password,out){
             event.userChoice=Promise.resolve({outcome:'accepted'});
             window.dispatchEvent(event);
         });
-        await popup.getByRole('button',{name:'Add to Home Screen',exact:true}).waitFor({state:'visible'});
-        assert.equal(await page.evaluate(()=>window.installPromptCalls),0,'Native prompt requires an explicit click');
-        await popup.getByRole('button',{name:'Not now',exact:true}).click();
-        await popup.waitFor({state:'hidden'});
-        await page.locator('#phone').fill(phone);
-        await page.locator('#password').fill(password);
-        await page.locator('#remember').uncheck();
-        await Promise.all([page.waitForURL(url=>url.searchParams.get('r')==='dashboard'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
-        await page.locator('[data-install-card]').waitFor({state:'visible'});
-        await page.waitForTimeout(1600);
-        assert.equal(await popup.isVisible(),false,'Login dismissal is honored on the dashboard');
-        await page.locator('[data-install-button]').click();
-        await popup.waitFor({state:'visible'});
-        await popup.getByRole('button',{name:'Not now',exact:true}).click();
-        await popup.waitFor({state:'hidden'});
-    }finally{await context.close();}
-    console.log('PWA login regression: Android prompt before customer sign-in, native eligibility, owner exclusion and shared dismissal passed.');
+        assert.equal(await page.evaluate(()=>window.installPromptCalls),0,'No browser prompt before a click');
+        await bar.getByRole('button',{name:'Add to Home Screen',exact:true}).click();
+        await bar.waitFor({state:'hidden'});
+        assert.equal(await page.evaluate(()=>window.installPromptCalls),1);
+        const clicked=await waitForStatus(page,s=>s.dismissed_until>Date.now()/1000);
+        assert.equal(clicked.installed,false,'Click and acceptance are not installation confirmation');
+        await page.evaluate(()=>window.dispatchEvent(new Event('appinstalled')));
+        await waitForStatus(page,s=>s.installed===true);
+        await page.evaluate(()=>localStorage.clear());
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.clock.setFixedTime(new Date((clicked.dismissed_until+2)*1000));
+        await waitForStatus(page,s=>s.installed===true);
+        assert.equal(await bar.isVisible(),false,'Actual installation stays hidden beyond 24 hours');
+    }finally{await native.close();}
+
+    const safari=await mobileContext(iphone);
+    try{
+        const page=await safari.newPage();
+        await page.goto(base+'login',{waitUntil:'domcontentloaded'});
+        const bar=page.locator('[data-install-card]');
+        await bar.waitFor({state:'visible'});
+        await bar.getByRole('button',{name:'Add to Home Screen',exact:true}).click();
+        await bar.waitFor({state:'hidden'});
+        const dialog=page.getByRole('dialog');
+        await dialog.waitFor({state:'visible'});
+        assert.match(await dialog.textContent(),/In Safari, tap Share, choose Add to Home Screen/);
+        await dialog.getByRole('button',{name:'Got it'}).click();
+        await dialog.waitFor({state:'hidden'});
+        assert.equal((await waitForStatus(page,s=>s.dismissed_until>Date.now()/1000)).installed,false);
+    }finally{await safari.close();}
+
+    const standalone=await mobileContext(iphone,undefined,true);
+    try{
+        const page=await standalone.newPage();
+        const installedResponse=page.waitForResponse(r=>r.url().includes('r=pwa-install-state')&&r.request().postData()?.includes('action=installed'));
+        await page.goto(base+'login',{waitUntil:'domcontentloaded'});
+        await installedResponse;
+        await waitForStatus(page,s=>s.installed===true);
+        assert.equal(await page.locator('[data-install-card]').isVisible(),false);
+    }finally{await standalone.close();}
+
+    const signedIn=await mobileContext(android,signedInStorage);
+    try{
+        const page=await signedIn.newPage();
+        await page.goto(base+'login',{waitUntil:'domcontentloaded'});
+        assert.match(page.url(),/r=dashboard/);
+        assert.equal(await page.locator('[data-install-card]').count(),0);
+        assert.equal(await page.locator('[data-install-dialog]').count(),0);
+    }finally{await signedIn.close();}
+
+    const guest=await mobileContext();
+    try{
+        const page=await guest.newPage();
+        for(const route of ['owner-login','register']){
+            await page.goto(base+route,{waitUntil:'domcontentloaded'});
+            assert.equal(await page.locator('[data-install-card]').count(),0);
+        }
+    }finally{await guest.close();}
+    console.log('PWA sticky login banner, Android native click, iOS manual steps, database snooze/expiry, installed mode and active session suppression passed.');
 }
-module.exports={checkInstallPopup,checkLoginInstallPopup};
+module.exports={checkLoginInstallBanner};

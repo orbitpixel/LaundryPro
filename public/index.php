@@ -21,6 +21,7 @@ require dirname(__DIR__) . '/app/notifications.php';
 require dirname(__DIR__) . '/app/notification_views.php';
 require dirname(__DIR__) . '/app/manager_pickups.php';
 require dirname(__DIR__) . '/app/manager_pickup_views.php';
+require dirname(__DIR__) . '/app/pwa_install.php';
 
 try {
     $route = is_string($_GET['r'] ?? null) ? $_GET['r'] : 'home';
@@ -30,6 +31,7 @@ try {
     $post = $_SERVER['REQUEST_METHOD'] === 'POST';
     if ($post) require_csrf();
     $user = current_user();
+    if ($route==='pwa-install-state') pwa_install_response($user,$post);
     $errors = [];
     $values = [];
     if ($route === 'home') {

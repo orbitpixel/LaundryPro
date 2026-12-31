@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { checkInstallPopup, checkLoginInstallPopup } = require('./pwa-install.cjs');
+const { checkLoginInstallBanner } = require('./pwa-install.cjs');
 const base = 'http://127.0.0.1:8000/index.php?r=';
 const out = path.join(__dirname,'..','ui-test-output');
 fs.mkdirSync(out,{recursive:true});
@@ -191,7 +191,7 @@ async function checkOverflow(page,label) {
         // Phase 7: customer PWA, scoped notification inboxes, live badge and safe offline fallback.
         assert.equal(await owner.locator('link[rel=manifest]').count(),0,'Admin is not the installable customer interface');
         await customer.goto(base+'dashboard',{waitUntil:'domcontentloaded'});
-        await customer.locator('[data-install-card]').waitFor({state:'visible'});
+        assert.equal(await customer.locator('[data-install-card]').count(),0,'Signed-in dashboard has no install section');
         const manifestLink=await customer.locator('link[rel=manifest]').getAttribute('href');
         const manifestResponse=await customer.request.get(new URL(manifestLink,customer.url()).href);
         assert.equal(manifestResponse.ok(),true);
@@ -217,8 +217,7 @@ async function checkOverflow(page,label) {
         await customer.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:20000});
         assert.equal(await owner.locator('[data-install-dialog]').count(),0,'Owner has no install popup');
         assert.equal(await customer.getByRole('dialog').isVisible(),false,'No automatic desktop install popup');
-        await checkInstallPopup(browser,base+'dashboard',await customer.context().storageState(),out);
-        await checkLoginInstallPopup(browser,base,'9876543210',password,out);
+        await checkLoginInstallBanner(browser,base,await customer.context().storageState(),out);
         const bell=customer.locator('[data-notice-bell]');
         const initialCount=Number(await bell.getAttribute('data-notice-unread'));
         await owner.setViewportSize({width:1440,height:1000});
