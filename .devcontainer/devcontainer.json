@@ -1,0 +1,20 @@
+{
+  "name": "LaundryPro – free testing preview",
+  "dockerComposeFile": "compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/LaundryPro",
+  "remoteUser": "vscode",
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "LaundryPro preview",
+      "onAutoForward": "notify",
+      "protocol": "http"
+    }
+  },
+  "postStartCommand": "bash .devcontainer/start-preview.sh",
+  "shutdownAction": "none",
+  "overrideCommand": false
+}

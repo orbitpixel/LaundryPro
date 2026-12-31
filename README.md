@@ -2,6 +2,10 @@
 
 Mobile-first, single-owner laundry service application. PHP 8.2+ (latest maintained 8.x recommended), MySQL 8.0+, PDO MySQL, Bootstrap 5.3.9 (stable). No PHP framework or Composer dependency.
 
+## Temporary testing preview
+
+For a disposable free-quota GitHub Codespaces test environment, see [the preview setup guide](.devcontainer/README.md). It automatically starts PHP with an isolated MySQL database and sample prices. It does not replace permanent PHP/MySQL hosting.
+
 ## Phase 8 — Manager-assisted pickups and walk-in orders
 
 After backing up an existing database, import **only** `database/migrations/009_manager_pickups.sql` (after migrations 002–008). New installations import it after 008 as well. The additive migration can be safely repeated; existing orders, prices, invoices and payment records stay unchanged. Until 009 is installed, the old customer booking flow remains available.

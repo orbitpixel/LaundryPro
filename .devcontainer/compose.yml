@@ -1,0 +1,60 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # PHP stays attached to the container lifecycle, not to a VS Code hook.
+    command: ["bash", ".devcontainer/serve-preview.sh"]
+    init: true
+    user: vscode
+    volumes:
+      - ..:/workspaces/LaundryPro:cached
+    working_dir: /workspaces/LaundryPro
+    environment:
+      LP_PREVIEW: "1"
+      LP_PREVIEW_MANAGED_SERVER: "1"
+      LP_DB_HOST: db
+      LP_DB_PORT: "3306"
+      LP_DB_NAME: laundrypro_preview
+      LP_DB_USER: preview
+      LP_DB_PASSWORD: local-preview-db-only
+      LP_BASE_PATH: ""
+      LP_SECURE_COOKIES: "true"
+      LP_TIMEZONE: Asia/Kolkata
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8000/index.php?r=login"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: laundrypro_preview
+      MYSQL_USER: preview
+      MYSQL_PASSWORD: local-preview-db-only
+    # No port mapping: this disposable database is only reachable inside Compose.
+    volumes:
+      - preview-db:/var/lib/mysql
+      - ../database/schema.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
+      - ../database/migrations/002_catalog.sql:/docker-entrypoint-initdb.d/02-002_catalog.sql:ro
+      - ../database/starter_catalog.sql:/docker-entrypoint-initdb.d/02z-starter_catalog.sql:ro
+      - ../database/migrations/003_bookings.sql:/docker-entrypoint-initdb.d/03-003_bookings.sql:ro
+      - ../database/migrations/004_order_management.sql:/docker-entrypoint-initdb.d/04-004_order_management.sql:ro
+      - ../database/migrations/005_billing.sql:/docker-entrypoint-initdb.d/05-005_billing.sql:ro
+      - ../database/migrations/006_notifications.sql:/docker-entrypoint-initdb.d/06-006_notifications.sql:ro
+      - ../database/migrations/007_customer_management.sql:/docker-entrypoint-initdb.d/07-007_customer_management.sql:ro
+      - ../database/migrations/008_invoice_prefix.sql:/docker-entrypoint-initdb.d/08-008_invoice_prefix.sql:ro
+      - ../database/migrations/009_manager_pickups.sql:/docker-entrypoint-initdb.d/09-009_manager_pickups.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u preview laundrypro_preview -Nse 'SELECT COUNT(*) FROM laundry_invoice_number_settings'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+volumes:
+  preview-db:

@@ -1,0 +1,39 @@
+name: Disposable Codespaces preview test
+on:
+  pull_request:
+    paths:
+      - '.devcontainer/**'
+      - '.github/workflows/preview.yml'
+      - 'app/**'
+      - 'public/**'
+      - 'database/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated demo services
+        run: docker compose -f .devcontainer/compose.yml up --build -d --wait
+      - name: Verify automatically managed preview
+        run: |
+          docker compose -f .devcontainer/compose.yml exec -T app bash .devcontainer/start-preview.sh
+          docker compose -f .devcontainer/compose.yml exec -T app php .devcontainer/smoke-preview.php
+          docker compose -f .devcontainer/compose.yml exec -T app bash .devcontainer/start-preview.sh
+          docker compose -f .devcontainer/compose.yml exec -T app php .devcontainer/smoke-preview.php
+          docker compose -f .devcontainer/compose.yml exec -T app curl --fail --silent 'http://127.0.0.1:8000/index.php?r=owner-login' > /dev/null
+          docker compose -f .devcontainer/compose.yml exec -T app curl --fail --silent 'http://127.0.0.1:8000/assets/customer.css' > /dev/null
+      - name: Restart app container and verify demo data survives
+        run: |
+          docker compose -f .devcontainer/compose.yml restart app
+          docker compose -f .devcontainer/compose.yml exec -T app bash .devcontainer/start-preview.sh
+          docker compose -f .devcontainer/compose.yml exec -T app php .devcontainer/smoke-preview.php
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose -f .devcontainer/compose.yml logs app
+      - name: Clean up disposable services
+        if: always()
+        run: docker compose -f .devcontainer/compose.yml down -v
