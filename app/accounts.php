@@ -38,6 +38,30 @@ function owner_profile_save(int $id,string $name): void {
     if (!account_name_valid($name)) throw new DomainException('Enter a valid profile name.');
     db()->prepare("UPDATE users SET name=? WHERE id=? AND role='owner'")->execute([$name,$id]);
 }
+/** Create a new registered customer without changing the operator's sign-in session. */
+function customer_create(array $values,string $password): int {
+    if (!accounts_ready()) throw new DomainException('Complete customer management setup first.');
+    $name=$values['name']??'';$rawPhone=$values['phone']??'';
+    $phone=is_string($rawPhone)?normalized_phone($rawPhone):null;
+    if (!is_string($name)||!account_name_valid($name)||$phone===null) {
+        throw new DomainException('Enter a valid customer name and Indian mobile number.');
+    }
+    if (!valid_password($password)) throw new DomainException('Choose a password of 6–72 bytes.');
+    $pdo=db();
+    try {
+        // The role is deliberately fixed; a submitted role cannot create an owner
+        // or grant privileged access. The unique phone index prevents duplicates,
+        // including existing guest, disabled and archived accounts.
+        $stmt=$pdo->prepare("INSERT INTO users(name,phone,password_hash,role) VALUES(?,?,?,'customer')");
+        $stmt->execute([$name,$phone,password_hash($password,PASSWORD_DEFAULT)]);
+        return (int)$pdo->lastInsertId();
+    } catch (PDOException $ex) {
+        if ($ex->getCode()==='23000'&&(int)($ex->errorInfo[1]??0)===1062) {
+            throw new DomainException('This mobile number is already registered. Manage the existing account instead; guest customers should use account activation.');
+        }
+        throw $ex;
+    }
+}
 function customer_get(int $id): ?array {
     $stmt=db()->prepare(account_select('u.id,u.name,u.phone,u.created_at')." WHERE u.id=? AND u.role='customer'");
     $stmt->execute([$id]);return $stmt->fetch()?:null;

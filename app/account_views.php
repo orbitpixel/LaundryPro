@@ -32,7 +32,10 @@ function account_state_badge(string $state): void {
 function customers_view(array $user,array $rows,string $query,string $state,int $page,int $pages,int $total): void {
     page_header('Customers',$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
-        <h1 class="page-title">Customers</h1><p class="text-secondary">Manage customer accounts and pickup addresses.</p>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div><h1 class="page-title mb-1">Customers</h1><p class="text-secondary mb-0">Manage customer accounts and pickup addresses.</p></div>
+            <a class="btn btn-primary" href="<?=e(url('customer-create'))?>">+ Add customer</a>
+        </div>
         <section class="surface mt-4">
             <form action="<?=e(url())?>" method="get" class="row g-3 align-items-end mb-4">
                 <input type="hidden" name="r" value="customers">
@@ -53,6 +56,25 @@ function customers_view(array $user,array $rows,string $query,string $state,int 
             <?php if ($page>1): ?><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('customers',['q'=>$query,'status'=>$state,'page'=>$page-1]))?>">Previous</a><?php endif; ?><span class="small">Page <?=e($page)?> of <?=e($pages)?></span>
             <?php if ($page<$pages): ?><a class="btn btn-outline-secondary btn-sm" href="<?=e(url('customers',['q'=>$query,'status'=>$state,'page'=>$page+1]))?>">Next</a><?php endif; ?>
         </nav><?php endif; ?>
+    </main><?php page_footer();
+}
+function customer_create_view(array $user,array $values,array $errors): void {
+    page_header('Add customer',$user);
+    ?><main id="main" class="container app-width py-4 py-lg-5">
+        <a class="back-link" href="<?=e(url('customers'))?>">← Customers</a>
+        <h1 class="page-title mt-3">Add customer</h1>
+        <p class="text-secondary">Create a registered account for a new customer.</p>
+        <section class="surface form-surface mt-4"><?php errors_view($errors); ?>
+            <form method="post" action="<?=e(url('customer-create'))?>"><?=csrf_input()?>
+                <div class="mb-3"><label class="form-label" for="name">Full name</label><input class="form-control" id="name" name="name" maxlength="100" autocomplete="section-customer name" required value="<?=e($values['name']??'')?>"></div>
+                <div class="mb-3"><label class="form-label" for="phone">Mobile number</label><input class="form-control" id="phone" name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="section-customer tel" required value="<?=e($values['phone']??'')?>"><small class="text-secondary">Indian mobile number used to sign in (+91).</small></div>
+                <div class="mb-3"><label class="form-label" for="password">Password</label><input class="form-control" id="password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required><small class="text-secondary">At least 6 characters (ASCII); maximum 72 bytes.</small></div>
+                <div class="mb-3"><label class="form-label" for="confirm_password">Confirm password</label><input class="form-control" id="confirm_password" name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></div>
+                <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="confirm-create" name="confirm" value="1" required><label class="form-check-label" for="confirm-create">I verified the customer's mobile number and have permission to create their account.</label></div>
+                <p class="text-secondary small">Share the password privately with the customer. You can add their pickup addresses after creating the account.</p>
+                <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" type="submit">Create customer</button><a class="btn btn-outline-secondary" href="<?=e(url('customers'))?>">Cancel</a></div>
+            </form>
+        </section>
     </main><?php page_footer();
 }
 function customer_manage_view(array $user,array $customer,array $values,array $errors,array $addresses,int $orders): void {
