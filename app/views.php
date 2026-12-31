@@ -35,6 +35,7 @@ function auth_view(string $route,array $errors,array $values): void {
 <?php if (!$owner): ?><div class="form-check mb-4"><input class="form-check-input" id="remember" name="remember" type="checkbox" value="1" <?=!$errors || field('remember')==='1'?'checked':''?>><label class="form-check-label" for="remember">Keep me signed in on this device for 30 days</label></div><?php endif; ?>
 <button class="btn btn-primary w-100" type="submit"><?=$register?'Create account':'Sign in'?></button>
 </form>
+<?php if (!$owner&&manager_pickups_ready()): ?><p class="small mt-3">Already a laundry customer without app access? <a href="<?=e(url('activate-customer'))?>">Activate your account</a>.</p><?php endif; ?>
 <p class="mt-4 mb-0 text-center"><?php if ($owner): ?><a href="<?=e(url('login'))?>">Customer sign in</a><?php elseif ($register): ?>Already registered? <a href="<?=e(url('login'))?>">Sign in</a><?php else: ?>New to <?=e(app_brand_name())?>? <a href="<?=e(url('register'))?>">Create account</a><?php endif; ?></p>
 </div></section>
 </div></main>
@@ -48,7 +49,7 @@ function customer_dashboard(array $user,array $addresses): void {
     <section class="customer-book-card mt-4">
         <span class="customer-book-icon"><?=layout_icon('book')?></span>
         <h2 class="h3 fw-bold mt-3">Book your laundry</h2>
-        <p class="mb-3">Choose clothes, quantities and a pickup time.</p>
+        <p class="mb-3"><?=manager_pickups_ready()?'Choose your pickup address and time. We will count your clothes at collection.':'Choose clothes, quantities and a pickup time.'?></p>
         <a class="btn customer-hero-button w-100" href="<?=e(url('book-pickup'))?>">Book pickup <?=layout_icon('arrow')?></a>
     </section>
     <section class="surface lp-pwa-install mt-3" data-install-card hidden>

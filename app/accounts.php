@@ -79,6 +79,7 @@ function customer_state_write(PDO $pdo,int $id,string $state): void {
     $pdo->prepare('INSERT INTO laundry_customer_access(user_id,state,session_version) VALUES(?,?,1)
         ON DUPLICATE KEY UPDATE state=VALUES(state),session_version=session_version+1')->execute([$id,$state]);
     account_revoke_devices($pdo,$id);
+    if (manager_guest($id)) $pdo->prepare('UPDATE laundry_guest_customers SET activation_hash=NULL,expires_at=NULL WHERE user_id=?')->execute([$id]);
 }
 function customer_update(int $id,array $values): void {
     $pdo=db();$pdo->beginTransaction();
@@ -86,7 +87,9 @@ function customer_update(int $id,array $values): void {
         $customer=customer_lock($pdo,$id);
         $pdo->prepare("UPDATE users SET name=?,phone=? WHERE id=? AND role='customer'")->execute([$values['name'],$values['phone'],$id]);
         // Changing a sign-in identifier must revoke old sessions and remembered devices.
-        if ($values['phone']!==$customer['phone']) customer_state_write($pdo,$id,$customer['state']);
+        if ($values['phone']!==$customer['phone']) {
+            customer_state_write($pdo,$id,$customer['state']);
+        }
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -113,7 +116,7 @@ function customer_change_state(int $id,string $action): string {
                 // Locking the user serializes against new bookings and the FK prevents
                 // deletion of an account with history even if another request races.
                 if (!booking_ready()) throw new DomainException('Complete the booking database setup before deleting customers.');
-                if (customer_order_count($id,$pdo)>0) {
+                if (customer_order_count($id,$pdo)>0||pickup_request_history($id,$pdo)) {
                     if ($state==='archived') throw new DomainException('This customer is already archived.');
                     customer_state_write($pdo,$id,'archived');
                     $message='Customer archived. Existing orders and billing records are retained.';

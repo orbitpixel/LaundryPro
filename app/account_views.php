@@ -56,7 +56,7 @@ function customers_view(array $user,array $rows,string $query,string $state,int 
     </main><?php page_footer();
 }
 function customer_manage_view(array $user,array $customer,array $values,array $errors,array $addresses,int $orders): void {
-    $id=(int)$customer['id'];$state=$customer['account_state'];
+    $id=(int)$customer['id'];$state=$customer['account_state'];$hasHistory=$orders>0||pickup_request_history($id);
     page_header('Manage customer',$user);
     ?><main id="main" class="container app-width py-4 py-lg-5">
         <a class="back-link" href="<?=e(url('customers'))?>">← Customers</a>
@@ -73,16 +73,17 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
                 </form>
             </section></div>
             <div class="col-lg-5"><section class="surface h-100"><h2 class="h5 mb-3">Account access</h2>
+                <?php if (manager_guest($id)&&$state==='active'): ?><div class="alert alert-info"><strong>App access not activated</strong><p class="small mb-2">After verifying this customer's identity and mobile number in person, issue a private one-time activation code. The customer can set their password and view their existing orders.</p><form method="post" action="<?=e(url('guest-invite'))?>"><?=csrf_input()?><input type="hidden" name="id" value="<?=$id?>"><label class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="1" required> I verified the customer's identity and mobile number.</label><button class="btn btn-outline-secondary btn-sm" type="submit">Generate activation code</button></form></div><?php endif; ?>
                 <p class="text-secondary small">Disabled or archived customers cannot sign in or continue using existing sessions. Existing orders and billing are not deleted.</p>
                 <form method="post" action="<?=e(url('customer-state',['id'=>$id]))?>"><?=csrf_input()?>
                     <input type="hidden" name="action" value="<?=$state==='active'?'disable':($state==='disabled'?'enable':'restore')?>">
                     <button class="btn <?=$state==='active'?'btn-outline-danger':'btn-primary'?>" type="submit"><?=$state==='active'?'Disable account':($state==='disabled'?'Enable account':'Restore account')?></button>
                 </form>
-                <?php if ($state!=='archived'): ?><hr><h3 class="h6"><?=$orders>0?'Archive customer':'Delete customer'?></h3>
-                    <p class="text-secondary small"><?=$orders>0?'This customer has order history. Archiving blocks access and preserves the records.':'Permanently remove this customer, saved addresses and remembered devices. This cannot be undone.'?></p>
+                <?php if ($state!=='archived'): ?><hr><h3 class="h6"><?=$hasHistory?'Archive customer':'Delete customer'?></h3>
+                    <p class="text-secondary small"><?=$hasHistory?'This customer has order history. Archiving blocks access and preserves the records.':'Permanently remove this customer, saved addresses and remembered devices. This cannot be undone.'?></p>
                     <form method="post" action="<?=e(url('customer-state',['id'=>$id]))?>"><?=csrf_input()?><input type="hidden" name="action" value="delete">
                         <div class="form-check mb-3"><input class="form-check-input" id="confirm-delete" name="confirm" value="1" type="checkbox" required><label class="form-check-label small" for="confirm-delete">I confirm this action.</label></div>
-                        <button class="btn btn-outline-danger" type="submit"><?=$orders>0?'Archive customer':'Delete customer'?></button>
+                        <button class="btn btn-outline-danger" type="submit"><?=$hasHistory?'Archive customer':'Delete customer'?></button>
                     </form><?php endif; ?>
             </section></div>
         </div>

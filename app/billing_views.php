@@ -135,7 +135,7 @@ function billing_preview(array $user,array $record): void {
             <?php if ($void): ?><div class="billing-void-notice" role="note"><strong>VOID — order cancelled</strong><p><?=e(order_timestamp($invoice['voided_at']))?> · <?=e($invoice['void_reason'])?></p><p class="mb-0">This invoice is retained for the record and is not payable.</p></div><?php endif; ?>
             <section class="billing-parties">
                 <div><h3>Customer</h3><strong><?=e($snapshot['customer_name'])?></strong><p><?=e($snapshot['customer_phone'])?></p>
-                    <h3>Pickup address</h3><p class="billing-pickup-address"><?php foreach (billing_pickup_address_lines($snapshot) as $part): ?><span class="d-block"><?=e($part)?></span><?php endforeach; ?></p></div>
+                    <h3><?=$snapshot['pickup_window']==='Shop drop-off'?'Collection type':'Pickup address'?></h3><p class="billing-pickup-address"><?php foreach (billing_pickup_address_lines($snapshot) as $part): ?><span class="d-block"><?=e($part)?></span><?php endforeach; ?></p></div>
                 <div><h3>Order information</h3><dl class="billing-data">
                     <div><dt>Order</dt><dd><?=e($snapshot['order_reference'])?></dd></div>
                     <div><dt>Requested on</dt><dd><?=e(order_timestamp($snapshot['ordered_at']))?></dd></div>
