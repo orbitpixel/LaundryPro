@@ -100,7 +100,7 @@ function customer_update(int $id,array $values): void {
 /** Replace a registered customer's password and invalidate all earlier sign-ins atomically. */
 function customer_reset_password(int $id,string $password,string $confirmation): void {
     if (!accounts_ready()) throw new DomainException('Complete customer management setup first.');
-    if (!valid_password($password)) throw new DomainException('Choose a password of 10–72 bytes.');
+    if (!valid_password($password)) throw new DomainException('Choose a password of 6–72 bytes.');
     if ($password!==$confirmation) throw new DomainException('Passwords do not match.');
     $hash=password_hash($password,PASSWORD_DEFAULT);
     $pdo=db();$pdo->beginTransaction();

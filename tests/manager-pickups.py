@@ -35,9 +35,9 @@ def token(html, name="csrf"):
 def post(browser, route, fields, expected=200):
     form = get(browser, "admin" if browser is owner else "dashboard")
     return get(browser, route, {"csrf": token(form), **fields}, expected)
-def login(browser, number, owner_login=False):
+def login(browser, number, owner_login=False, password="test-password-123"):
     r = "owner-login" if owner_login else "login"
-    return get(browser, r, {"csrf":token(get(browser,r)), "phone":number, "password":"test-password-123"})
+    return get(browser, r, {"csrf":token(get(browser,r)), "phone":number, "password":password})
 def register(browser, number, name):
     html=get(browser,"register")
     assert "Saved addresses" in get(browser,"register",{"csrf":token(html),"phone":number,"name":name,"password":"test-password-123","confirm_password":"test-password-123"})
@@ -148,8 +148,10 @@ code=re.search(r"activation code \(valid 24 hours\): ([a-f0-9]{32})",invite).gro
 act=get(guest,"activate-customer")
 assert "incorrect or expired" in get(guest,"activate-customer",{"csrf":token(act),"phone":"9000008013","code":"0"*32,"password":"test-password-123","confirm_password":"test-password-123"})
 act=get(guest,"activate-customer")
-assert "Account activated" in get(guest,"activate-customer",{"csrf":token(act),"phone":"9000008013","code":code,"password":"test-password-123","confirm_password":"test-password-123"})
-assert "Guest Pickup" in login(guest,"9000008013")
+assert "6–72 bytes" in get(guest,"activate-customer",{"csrf":token(act),"phone":"9000008013","code":code,"password":"short","confirm_password":"short"})
+act=get(guest,"activate-customer")
+assert "Account activated" in get(guest,"activate-customer",{"csrf":token(act),"phone":"9000008013","code":code,"password":"g6X!2z","confirm_password":"g6X!2z"})
+assert "Guest Pickup" in login(guest,"9000008013",password="g6X!2z")
 assert f"LP-{guest_order:06d}" in get(guest,"orders")
 assert sql("SELECT COUNT(*) FROM laundry_guest_customers WHERE user_id="+guest_id)=="0"
 assert "Reset password" in get(owner,"customer-edit&id="+guest_id)

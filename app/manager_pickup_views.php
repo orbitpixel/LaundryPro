@@ -80,7 +80,8 @@ function manager_activation_view(array $errors,array $values): void {
     ?><main id="main" class="container app-width py-4"><section class="surface"><h1 class="h4">Activate existing laundry account</h1><p class="text-secondary">Ask the laundry manager for your one-time activation code after they verify your identity in person.</p><?php errors_view($errors); ?><form method="post" action="<?=e(url('activate-customer'))?>"><?=csrf_input()?>
     <label for="phone" class="form-label">Mobile number</label><input class="form-control mb-3" name="phone" id="phone" type="tel" maxlength="20" required value="<?=e($values['phone']??'')?>">
     <label for="code" class="form-label">Activation code</label><input class="form-control mb-3" name="code" id="code" maxlength="32" autocomplete="one-time-code" required>
-    <label for="password" class="form-label">New password</label><input class="form-control mb-3" id="password" name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required>
-    <label for="confirm_password" class="form-label">Confirm password</label><input class="form-control mb-3" id="confirm_password" name="confirm_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required>
+    <label for="password" class="form-label">New password</label><input class="form-control mb-3" id="password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
+    <p class="small text-secondary">At least 6 characters (ASCII); maximum 72 bytes.</p>
+    <label for="confirm_password" class="form-label">Confirm password</label><input class="form-control mb-3" id="confirm_password" name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
     <button type="submit" class="btn btn-primary w-100">Activate account</button></form><a class="d-block mt-3" href="<?=e(url('login'))?>">Back to sign in</a></section></main><?php page_footer();
 }
