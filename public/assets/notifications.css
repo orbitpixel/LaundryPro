@@ -24,6 +24,19 @@
 .lp-pwa-install p{font-size:.85rem}
 .lp-pwa-install .btn{flex:0 0 auto}
 .lp-pwa-install [data-install-help]{flex-basis:100%}
+/* Native modal: responsive, keyboard-accessible, customer-only install sheet. */
+.lp-install-dialog{position:fixed;inset:auto 0 0;margin:0 auto max(12px,env(safe-area-inset-bottom,0px));padding:24px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:22px;width:min(420px,calc(100% - 24px));max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 16px 60px #103e3440;text-align:left}
+.lp-install-dialog:not([open]),.lp-install-dialog [hidden]{display:none!important}
+.lp-install-dialog::backdrop{background:#142b2b75}
+.lp-install-icon{display:block;border-radius:14px;margin-bottom:16px}
+.lp-install-dialog h2{font-size:1.35rem;line-height:1.25;letter-spacing:-.035em;font-weight:750;overflow-wrap:anywhere;margin:0 0 10px}
+.lp-install-dialog p{font-size:.92rem;line-height:1.55;color:#425d54;margin:0 0 15px}
+.lp-install-dialog .lp-install-instructions{background:#e4f1eb;padding:13px 14px;border-radius:12px;color:#10483f;font-weight:600}
+.lp-install-actions{display:grid;gap:10px}
+.lp-install-actions .btn{min-height:46px}
+@media(min-width:600px){.lp-install-dialog{inset:0;margin:auto;max-height:calc(100vh - 32px)}}
+@media(max-width:359px){.lp-install-dialog{padding:19px}}
+@media print{.lp-install-dialog{display:none!important}}
 .customer-app .lp-notice-row{padding:16px;flex-wrap:wrap;gap:11px}
 .customer-app .lp-notice-content{flex-basis:calc(100% - 55px)}
 .customer-app .lp-notice-action{margin-left:53px}

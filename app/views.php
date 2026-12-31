@@ -57,6 +57,16 @@ function customer_dashboard(array $user,array $addresses): void {
         <button class="btn btn-outline-secondary btn-sm" type="button" data-install-button><?=layout_icon('install')?> Install app</button>
         <p class="small text-secondary mb-0" role="status" data-install-help hidden></p>
     </section>
+    <dialog class="lp-install-dialog" data-install-dialog aria-labelledby="install-dialog-title" aria-describedby="install-dialog-copy install-dialog-instructions">
+        <img class="lp-install-icon" src="<?=e(asset('icons/app-192.png'))?>" alt="" width="56" height="56">
+        <h2 id="install-dialog-title">Add <?=e(app_brand_name())?> to your home screen</h2>
+        <p id="install-dialog-copy">Book pickups and track your orders directly from your home screen.</p>
+        <p id="install-dialog-instructions" class="lp-install-instructions" data-install-instructions hidden></p>
+        <div class="lp-install-actions">
+            <button class="btn btn-primary w-100" type="button" data-install-confirm>Add to Home Screen</button>
+            <button class="btn btn-outline-secondary w-100" type="button" data-install-dismiss>Not now</button>
+        </div>
+    </dialog>
     <div class="customer-quick-links mt-3">
         <a class="surface customer-quick-link" href="<?=e(url('price-list'))?>"><span><?=layout_icon('prices')?></span><strong>View prices</strong></a>
         <a class="surface customer-quick-link" href="<?=e(url('orders'))?>"><span><?=layout_icon('orders')?></span><strong>My orders</strong></a>
