@@ -91,12 +91,12 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="stylesheet" href="<?=e(asset('app.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('operations.css'))?>">
 <link rel="stylesheet" href="<?=e(asset('billing.css'))?>">
-<link rel="stylesheet" href="<?=e(asset('notifications.css'))?>">
+<link rel="stylesheet" href="<?=e(asset('notifications.css'))?>?v=2">
 <?php if (!$owner&&!$ownerLogin): ?>
 <link rel="manifest" href="<?=e(url('manifest'))?>">
 <meta name="theme-color" content="#10483f">
 <link rel="apple-touch-icon" href="<?=e(asset('icons/app-192.png'))?>">
-<script defer src="<?=e(asset('pwa.js'))?>"></script>
+<script defer src="<?=e(asset('pwa.js'))?>?v=2"></script>
 <?php endif; ?>
 <?php if ($user): ?><script defer src="<?=e(asset('notifications.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><link rel="stylesheet" href="<?=e(asset('reports.css'))?>"><?php endif; ?>
@@ -110,7 +110,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <?php if ($owner): ?><script defer src="<?=e(asset('admin.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><script defer src="<?=e(asset('reports.js'))?>"></script><?php endif; ?>
 </head>
-<body class="<?=e($layout)?>" data-app-name="<?=e(app_brand_name())?>"<?php if (!$owner&&!$ownerLogin): ?> data-pwa-worker="<?=e($GLOBALS['config']['base_path'])?>/sw.js"<?php endif; ?>>
+<body class="<?=e($layout)?>" data-app-name="<?=e(app_brand_name())?>"<?php if (!$owner&&!$ownerLogin): ?> data-pwa-worker="<?=e($GLOBALS['config']['base_path'])?>/sw.js" data-pwa-state-url="<?=e(url('pwa-install-state'))?>" data-pwa-csrf="<?=e(csrf_token())?>" data-pwa-customer="<?=$customer?'1':'0'?>"<?php endif; ?>>
 <a class="visually-hidden-focusable skip" href="#main">Skip to content</a>
 <?php if ($owner): ?>
 <div class="owner-shell">

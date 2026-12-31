@@ -1,118 +1,132 @@
 'use strict';
 (() => {
-    const worker=document.body.dataset.pwaWorker;
+    const {pwaWorker:worker,pwaStateUrl:stateUrl,pwaCsrf:csrf,pwaCustomer:customer}=document.body.dataset;
     if(!worker)return;
     if(window.isSecureContext&&'serviceWorker' in navigator){
         navigator.serviceWorker.register(worker).catch(()=>{/* The regular website remains available. */});
     }
 
-    // Customer sign-in and dashboard contain the shared install UI. Registration,
-    // booking/payment pages, and the owner portal never display the automatic prompt.
     const card=document.querySelector('[data-install-card]');
-    if(!card)return;
-    const button=card.querySelector('[data-install-button]');
-    const help=card.querySelector('[data-install-help]');
     const dialog=document.querySelector('[data-install-dialog]');
-    const confirm=dialog?.querySelector('[data-install-confirm]');
-    const dismiss=dialog?.querySelector('[data-install-dismiss]');
-    const instructions=dialog?.querySelector('[data-install-instructions]');
-    const supportsDialog=typeof dialog?.showModal==='function';
     const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
     const mobile=ios||/Android/i.test(navigator.userAgent);
     const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-    const key='laundrypro-install-reminder:'+new URL(worker,location.href).pathname;
-    const reminderDelay=7*24*60*60*1000;
-    const message=ios
-        ?'In Safari, tap Share, choose Add to Home Screen, turn on Open as Web App if shown, then tap Add.'
-        :'Open your browser menu (⋮), choose Install app or Add to Home screen, then confirm.';
-    let promptEvent=null;
-    let shown=false;
-    let timer=null;
+    const key='laundrypro-install-banner-v2:'+new URL(worker,location.href).pathname;
+    const delay=24*60*60*1000;
+    const message=()=>!window.isSecureContext
+        ?'Open the HTTPS version of this website on your phone to install the app.'
+        :ios
+            ?'In Safari, tap Share, choose Add to Home Screen, turn on Open as Web App if shown, then tap Add.'
+            :'Open your browser menu (⋮), choose Install app or Add to Home screen, then confirm.';
+    let promptEvent=null,loaded=false,active=customer==='1',installed=false,until=0,timer=null;
+    let queue=Promise.resolve();
 
-    function readReminder(){
-        try{return localStorage.getItem(key)||'';}catch(_){return null;}
+    function localState(){
+        try{return JSON.parse(localStorage.getItem(key)||'{}')||{};}
+        catch(_){return {};}
     }
-    function writeReminder(value){
-        try{localStorage.setItem(key,String(value));return true;}catch(_){return false;}
+    function saveLocal(){
+        try{localStorage.setItem(key,JSON.stringify({installed,until}));}catch(_){}
     }
-    let installed=readReminder()==='installed';
-    const snooze=()=>writeReminder(Date.now()+reminderDelay);
     function render(){
-        card.hidden=installed||standalone();
-        if(card.hidden&&dialog?.open)dialog.close();
-        button.textContent=promptEvent?'Install app':'How to install';
-        if(!window.isSecureContext){
-            button.disabled=true;button.textContent='HTTPS required';
-            help.hidden=false;help.textContent='Use HTTPS on your phone, or localhost on your development computer.';
+        if(!card)return;
+        clearTimeout(timer);
+        const visible=loaded&&mobile&&!active&&!installed&&!standalone()&&until<=Date.now();
+        card.hidden=!visible;
+        document.body.classList.toggle('lp-install-visible',visible);
+        if(!active&&!installed&&!standalone()&&until>Date.now()){
+            timer=setTimeout(render,Math.max(0,until-Date.now()));
         }
-        if(supportsDialog){
-            instructions.hidden=Boolean(promptEvent);
-            instructions.textContent=promptEvent?'':message;
-            confirm.textContent=promptEvent?'Add to Home Screen':'Got it';
-        }
+    }
+    function report(action){
+        // Serialize status/choice/confirmation so an initial cookie or an older
+        // response cannot race a later installation event.
+        queue=queue.then(async()=>{
+            if(!stateUrl||!csrf)return;
+            const controller=new AbortController();
+            const timeout=setTimeout(()=>controller.abort(),5000);
+            try{
+                const response=await fetch(stateUrl,{
+                    method:'POST',credentials:'same-origin',cache:'no-store',keepalive:true,signal:controller.signal,
+                    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                    body:new URLSearchParams({csrf,action})
+                });
+                if(response.status===403||response.status===409){active=true;return;}
+                if(!response.ok)return;
+                const state=await response.json();
+                active=Boolean(state.active_session);
+                if(state.ready){
+                    // Merge the immediate device-local dismissal with the authoritative
+                    // database deadline without letting stale responses shorten it.
+                    until=Math.max(until,Number(state.dismissed_until||0)*1000);
+                    if(action==='installed'||state.installed)installed=true;
+                    else if(action==='available')installed=false;
+                    saveLocal();
+                }
+            }catch(_){/* Local reminder remains usable if tracking is unavailable. */}
+            finally{clearTimeout(timeout);loaded=true;render();}
+        });
+        return queue;
+    }
+    const initial=localState();
+    installed=initial.installed===true;
+    until=Number(initial.until)||0;
+    function markInstalled(){
+        installed=true;promptEvent=null;saveLocal();render();
+        if(dialog?.open)dialog.close();
+        report('installed');
     }
     function showHelp(){
-        help.hidden=false;help.textContent=message;
+        if(!dialog)return;
+        dialog.querySelector('[data-install-instructions]').textContent=message();
+        if(typeof dialog.showModal==='function')dialog.showModal();
+        else dialog.setAttribute('open','');
     }
-    function markInstalled(){
-        installed=true;promptEvent=null;writeReminder('installed');
-        render();
+    function snooze(action){
+        until=Date.now()+delay;
+        saveLocal();render();report(action);
     }
-    function openDialog(){
-        if(!supportsDialog||card.hidden||dialog.open||!window.isSecureContext)return;
-        shown=true;snooze();render();
-        dialog.showModal();
-    }
-    function closeDialog(){
-        if(!installed)snooze();
-        if(dialog?.open)dialog.close();
-    }
-    function schedulePopup(){
-        if(!mobile||!supportsDialog||!window.isSecureContext||installed||standalone()||shown||document.hidden||timer!==null)return;
-        const next=readReminder();
-        if(next===null||next==='installed'||Number(next)>Date.now())return;
-        timer=setTimeout(()=>{
-            timer=null;
-            if(shown||installed||standalone()||document.hidden||dialog.open)return;
-            const latest=readReminder();
-            // If storage is disabled or another tab has shown the reminder,
-            // keep the manual install card instead of nagging the customer.
-            if(latest===null||latest==='installed'||Number(latest)>Date.now()||!snooze())return;
-            openDialog();
-        },1200);
-    }
-    async function requestInstall(){
-        if(!promptEvent){closeDialog();return;}
+    window.addEventListener('appinstalled',markInstalled);
+    window.addEventListener('beforeinstallprompt',event=>{
+        // Do not automatically open a browser installation prompt.
+        event.preventDefault();
+        if(!card||active||standalone())return;
+        promptEvent=event;
+        if(installed){installed=false;saveLocal();}
+        // A fresh native eligibility event means a previously installed app may
+        // have been removed. Preserve the 24-hour dismissal even in that case.
+        report('available');
+    });
+    if(standalone()){markInstalled();return;}
+    if(active){report('status');return;}
+    if(!card||!mobile)return;
+
+    card.querySelector('[data-install-not-now]').addEventListener('click',()=>snooze('not_now'));
+    card.querySelector('[data-install-button]').addEventListener('click',()=>{
+        snooze('add');
         const pending=promptEvent;
         promptEvent=null;
-        closeDialog();
-        try{
-            // Must be invoked directly from a user's click; one use per event.
-            await pending.prompt();
-            const choice=await pending.userChoice;
-            if(choice.outcome==='accepted'){markInstalled();return;}
-        }catch(_){}
-        if(!installed){render();showHelp();}
-    }
-
-    window.addEventListener('beforeinstallprompt',event=>{
-        event.preventDefault();
-        // A fresh native event means the app is eligible to install again.
-        if(installed){installed=false;writeReminder('0');}
-        promptEvent=event;render();schedulePopup();
+        if(!pending){showHelp();return;}
+        // Call during the click itself. Acceptance is not proof of installation.
+        (async()=>{
+            try{await pending.prompt();await pending.userChoice;}
+            catch(_){if(!installed)showHelp();}
+        })();
     });
-    window.addEventListener('appinstalled',markInstalled);
-    document.addEventListener('visibilitychange',schedulePopup);
-    if(supportsDialog){
-        confirm.addEventListener('click',requestInstall);
-        dismiss.addEventListener('click',closeDialog);
-        dialog.addEventListener('cancel',snooze);
-    }
-    button.addEventListener('click',()=>{
-        if(supportsDialog)openDialog();
-        else if(promptEvent)requestInstall();
-        else showHelp();
+    dialog?.querySelector('[data-install-dismiss]').addEventListener('click',()=>{
+        if(typeof dialog.close==='function')dialog.close();
+        else dialog.removeAttribute('open');
     });
-    render();
-    schedulePopup();
+    window.addEventListener('storage',event=>{
+        if(event.key!==key)return;
+        const latest=localState();
+        until=Math.max(until,Number(latest.until)||0);
+        if(latest.installed===true)installed=true;
+        render();
+    });
+    // Refresh after returning to a cached login page or switching back from a
+    // signed-in tab. A rotated CSRF token also hides the stale login banner.
+    window.addEventListener('pageshow',event=>{if(event.persisted){loaded=false;render();report('status');}});
+    window.addEventListener('focus',()=>{loaded=false;render();report('status');});
+    report('status');
 })();

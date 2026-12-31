@@ -1011,3 +1011,57 @@ if os.environ.get("LP_TEST_APPLY_PREFIX_MIGRATION")=="1":
     assert "RL-000001" in request(owner,"billing-settings")
     assert "Invoice prefix saved" in save_prefix("INV-LP")
     print("Invoice prefix: migration, defaults, validation, owner-only access, changed numbering, immutable historical invoices, receipt linkage and idempotent save passed.")
+
+# Guest PWA reminder state is independent of remembered authentication.
+if os.environ.get("LP_TEST_APPLY_PWA_MIGRATION")=="1":
+    import json
+    import time
+    import hashlib
+    guest, pwa_jar=client()
+    login=request(guest,"login")
+    assert 'data-install-card' in login and 'data-install-not-now' in login
+    token=csrf(login)
+    def pwa(browser,token,action,expected=200):
+        result=request(browser,"pwa-install-state",dict(csrf=token,action=action),expected)
+        return json.loads(result) if expected==200 else result
+    assert pwa(guest,token,"status")["ready"] is False
+    count=test_db_sql("SELECT COUNT(*) FROM users")
+    test_db_sql(migration="010_pwa_install_tracking.sql")
+    test_db_sql(migration="010_pwa_install_tracking.sql")
+    assert test_db_sql("SELECT COUNT(*) FROM users")==count
+    request(guest,"pwa-install-state",expected=405)
+    request(guest,"pwa-install-state",dict(action="not_now"),expected=403)
+    pwa(guest,token,"bad",400)
+    start=pwa(guest,token,"status")
+    assert start==dict(ready=True,active_session=False,installed=False,dismissed_until=0)
+    cookie=next(c.value for c in pwa_jar if c.name=="laundrypro_pwa_device")
+    device=hashlib.sha256(cookie.encode()).hexdigest()
+    assert test_db_sql(f"SELECT COUNT(*) FROM laundry_pwa_devices WHERE device_key='{device}'")=="0"
+    dismissed=pwa(guest,token,"not_now")
+    assert not dismissed["installed"] and 86390<=dismissed["dismissed_until"]-time.time()<=86405
+    assert pwa(guest,token,"status")==dismissed
+    assert test_db_sql(f"SELECT last_action FROM laundry_pwa_devices WHERE device_key='{device}'")=="not_now"
+    added=pwa(guest,token,"add")
+    assert not added["installed"] and added["dismissed_until"]>=dismissed["dismissed_until"]
+    assert test_db_sql(f"SELECT last_action FROM laundry_pwa_devices WHERE device_key='{device}'")=="add"
+    confirmed=pwa(guest,token,"installed")
+    assert confirmed["installed"] and confirmed["dismissed_until"]==added["dismissed_until"]
+    assert pwa(guest,token,"status")==confirmed
+    assert not pwa(guest,token,"available")["installed"]
+    assert pwa(guest,token,"status")["dismissed_until"]==added["dismissed_until"]
+    second,_=client()
+    assert pwa(second,csrf(request(second,"login")),"status")["dismissed_until"]==0
+    # Authenticate this same browser; the preference becomes linked but the UI is absent.
+    signed=request(guest,"login",dict(csrf=token,phone="9876543210",password=PASSWORD))
+    assert "data-install-card" not in signed and "data-install-dialog" not in signed
+    signed_token=csrf(signed)
+    assert pwa(guest,signed_token,"status")["active_session"]
+    assert test_db_sql(f"SELECT COUNT(*) FROM laundry_pwa_devices d JOIN users u ON u.id=d.user_id WHERE d.device_key='{device}' AND u.phone='+919876543210'")=="1"
+    assert pwa(guest,signed_token,"installed")["installed"]
+    pwa(guest,signed_token,"not_now",409)
+    pwa(owner,csrf(request(owner,"admin")),"status",403)
+    assert 'data-install-card' not in request(second,"owner-login")
+    assert 'data-install-card' not in request(second,"register")
+    test_db_sql(migration="010_pwa_install_tracking.sql")
+    assert pwa(guest,signed_token,"status")["installed"]
+    print("PWA tracking: additive migration, CSRF, anonymous cookie, 24-hour actions, confirmation, separate devices, account linkage and session suppression passed.")
