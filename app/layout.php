@@ -96,7 +96,7 @@ function page_header(string $title,?array $user=null,bool $guest=false): void {
 <link rel="manifest" href="<?=e(url('manifest'))?>">
 <meta name="theme-color" content="#10483f">
 <link rel="apple-touch-icon" href="<?=e(asset('icons/app-192.png'))?>">
-<script defer src="<?=e(asset('pwa.js'))?>?v=2"></script>
+<script defer src="<?=e(asset('pwa.js'))?>?v=3"></script>
 <?php endif; ?>
 <?php if ($user): ?><script defer src="<?=e(asset('notifications.js'))?>"></script><?php endif; ?>
 <?php if ($owner&&$route==='reports'): ?><link rel="stylesheet" href="<?=e(asset('reports.css'))?>"><?php endif; ?>

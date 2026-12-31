@@ -8,16 +8,24 @@
 
     const card=document.querySelector('[data-install-card]');
     const dialog=document.querySelector('[data-install-dialog]');
-    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    const mobile=ios||/Android/i.test(navigator.userAgent);
+    // Target the supported mobile browsers, not the viewport width. iPadOS
+    // Safari may request the desktop site and identify itself as a Mac.
+    const agent=navigator.userAgent||'';
+    const ios=/iPad|iPhone|iPod/i.test(agent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const embedded=/wv|Version\/4\.0|Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|GSA\/|Snapchat|TikTok/i.test(agent);
+    const otherIOS=/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser|AlohaBrowser|Brave/i.test(agent);
+    const iosSafari=ios&&/Version\/[\d.]+/i.test(agent)&&/Safari\/[\d.]+/i.test(agent)&&!otherIOS&&!embedded;
+    const otherAndroid=/SamsungBrowser|EdgA|Edg\/|OPR\/|Opera|Firefox|Fennec|UCBrowser|YaBrowser|Vivaldi|DuckDuckGo|HuaweiBrowser|MiuiBrowser|Whale|Brave|HeadlessChrome/i.test(agent);
+    const androidChrome=/Android/i.test(agent)&&/Chrome\/[\d.]+/i.test(agent)&&!otherAndroid&&!embedded;
+    const supported=iosSafari||androidChrome;
     const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
     const key='laundrypro-install-banner-v2:'+new URL(worker,location.href).pathname;
     const delay=24*60*60*1000;
     const message=()=>!window.isSecureContext
         ?'Open the HTTPS version of this website on your phone to install the app.'
-        :ios
-            ?'In Safari, tap Share, choose Add to Home Screen, turn on Open as Web App if shown, then tap Add.'
-            :'Open your browser menu (⋮), choose Install app or Add to Home screen, then confirm.';
+        :iosSafari
+            ?'In Safari, tap Share (or open the Page Menu and tap Share). Scroll down and choose Add to Home Screen. If it is missing, tap Edit Actions to add it. Turn on Open as Web App if shown, then tap Add.'
+            :'In Chrome, open the browser menu (⋮), choose Install app or Add to Home screen, then confirm.';
     let promptEvent=null,loaded=false,active=customer==='1',installed=false,until=0,timer=null;
     let queue=Promise.resolve();
 
@@ -31,7 +39,7 @@
     function render(){
         if(!card)return;
         clearTimeout(timer);
-        const visible=loaded&&mobile&&!active&&!installed&&!standalone()&&until<=Date.now();
+        const visible=loaded&&supported&&!active&&!installed&&!standalone()&&until<=Date.now();
         card.hidden=!visible;
         document.body.classList.toggle('lp-install-visible',visible);
         if(!active&&!installed&&!standalone()&&until>Date.now()){
@@ -88,7 +96,9 @@
     }
     window.addEventListener('appinstalled',markInstalled);
     window.addEventListener('beforeinstallprompt',event=>{
-        // Do not automatically open a browser installation prompt.
+        // Only the Android Chrome path uses the native installation event.
+        // Other browsers retain their own built-in browser UI.
+        if(!androidChrome)return;
         event.preventDefault();
         if(!card||active||standalone())return;
         promptEvent=event;
@@ -99,7 +109,7 @@
     });
     if(standalone()){markInstalled();return;}
     if(active){report('status');return;}
-    if(!card||!mobile)return;
+    if(!card||!supported)return;
 
     card.querySelector('[data-install-not-now]').addEventListener('click',()=>snooze('not_now'));
     card.querySelector('[data-install-button]').addEventListener('click',()=>{
