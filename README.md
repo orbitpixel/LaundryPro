@@ -21,7 +21,7 @@ After backing up an existing database, import **only** `database/migrations/009_
 
 ## Phase 1 scope
 
-- Customer registration and mobile-number/password sign-in.
+- Customer registration and mobile-number/password sign-in. Customer passwords require 6–72 bytes (at least six standard ASCII characters) for registration, guest activation and administrative resets. Longer passwords are recommended. The privileged owner password keeps its original 10–72-byte requirement.
 - Optional 30-day remembered device sign-in; hashed and rotated persistent tokens; owner login never uses a remembered-device token.
 - Single owner account created through CLI; distinct owner portal and server-enforced role checks.
 - Customer-specific address create, list, update, and delete.

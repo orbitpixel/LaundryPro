@@ -835,7 +835,7 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     reset_route=f"customer-password-reset&id={managed_id}"
     reset_page=request(owner,target_route)
     assert "Reset password" in reset_page and 'name="confirm_password"' in reset_page
-    reset_password="new-test-password-456"
+    reset_password="p6X!9z"
     reset_data=dict(csrf=csrf(reset_page),password=reset_password,confirm_password=reset_password,confirm="1")
     original_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={managed_id}")
     other_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={other_id}")
@@ -881,6 +881,18 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     assert test_db_sql(f"SELECT COUNT(*) FROM remembered_devices WHERE user_id={managed_id}")=="0"
     assert "Welcome back" in request(managed,"dashboard")
     request(owner,target_route,expected=404)
+
+    # Registration accepts six ASCII characters, but not five; the new credential can sign in.
+    six_user,_=client()
+    six_password="s7Y!2k"
+    six_data=dict(csrf=csrf(request(six_user,"register")),name="Six Character Customer",phone="9876543216",password="short",confirm_password="short")
+    assert "6–72 bytes" in request(six_user,"register",six_data)
+    six_data.update(csrf=csrf(request(six_user,"register")),password=six_password,confirm_password=six_password)
+    assert "Saved addresses" in request(six_user,"register",six_data)
+    request(six_user,"logout",dict(csrf=csrf(request(six_user,"dashboard"))))
+    assert "Six Character Customer" in request(six_user,"login",dict(csrf=csrf(request(six_user,"login")),phone="9876543216",password=six_password))
+    six_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543216'"))
+    assert "Customer deleted" in admin_customer_action(six_id,"delete")
 
     # A customer with orders is archived, not hard-deleted; records remain visible.
     other_count=test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")

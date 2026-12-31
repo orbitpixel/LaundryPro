@@ -81,8 +81,8 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
                         <form class="mt-3" method="post" action="<?=e(url('customer-password-reset',['id'=>$id]))?>">
                             <?=csrf_input()?>
                             <p class="text-secondary small">Set a new password only after verifying the customer's identity. This signs the customer out on all devices. Share the new password privately.</p>
-                            <div class="mb-3"><label class="form-label" for="new-password">New password</label><input class="form-control" id="new-password" name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required><small class="text-secondary">10–72 bytes.</small></div>
-                            <div class="mb-3"><label class="form-label" for="confirm-password">Confirm new password</label><input class="form-control" id="confirm-password" name="confirm_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></div>
+                            <div class="mb-3"><label class="form-label" for="new-password">New password</label><input class="form-control" id="new-password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required><small class="text-secondary">At least 6 characters (ASCII); maximum 72 bytes.</small></div>
+                            <div class="mb-3"><label class="form-label" for="confirm-password">Confirm new password</label><input class="form-control" id="confirm-password" name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></div>
                             <div class="form-check mb-3"><input class="form-check-input" id="confirm-password-reset" name="confirm" value="1" type="checkbox" required><label class="form-check-label small" for="confirm-password-reset">I verified this customer's identity.</label></div>
                             <button class="btn btn-primary" type="submit">Reset password</button>
                         </form>

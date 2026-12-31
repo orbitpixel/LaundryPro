@@ -44,7 +44,7 @@ try {
             if ($route === 'register') {
                 if (!$phone) $errors[] = 'Enter a valid Indian mobile number.';
                 if (!account_name_valid($values['name'])) $errors[] = 'Enter your full name (up to 100 bytes).';
-                if (!valid_password($password)) $errors[] = 'Choose a password of 10–72 bytes.';
+                if (!valid_password($password)) $errors[] = 'Choose a password of 6–72 bytes.';
                 if ($password !== password_field('confirm_password')) $errors[] = 'Passwords do not match.';
                 if (!$errors) {
                     try {
@@ -72,7 +72,7 @@ try {
                     $found = $stmt->fetch();
                     // Use a dummy hash for missing users to reduce timing differences.
                     $hash = $found['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
-                    $valid = valid_password($password) && password_verify($password,$hash);
+                    $valid = ($route==='owner-login'?valid_owner_password($password):valid_password($password)) && password_verify($password,$hash);
                     if (!$found || !$valid || $found['account_state']!=='active') {
                         $errors[] = 'The mobile number or password is incorrect.';
                     } else {
@@ -244,7 +244,7 @@ try {
                 if (!login_allowed($keys)) $errors[]='Too many attempts. Try again in 15 minutes.';
                 else {
                     log_attempt($keys);
-                    if (!$phone||!valid_password($password)||$password!==password_field('confirm_password')) $errors[]='Enter a valid mobile number and matching password of 10–72 bytes.';
+                    if (!$phone||!valid_password($password)||$password!==password_field('confirm_password')) $errors[]='Enter a valid mobile number and matching password of 6–72 bytes.';
                     elseif (!manager_guest_activate($phone,strtolower(field('code')),$password)) $errors[]='The mobile number or activation code is incorrect or expired.';
                     else {flash('Account activated. Sign in to view your orders.');redirect('login');}
                 }

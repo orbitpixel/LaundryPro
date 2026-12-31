@@ -10,7 +10,7 @@ if ($argc !== 3) {
 $name = trim($argv[1]);
 $phone = normalized_phone($argv[2]);
 $password = rtrim((string)fgets(STDIN),"\r\n");
-if ($name === '' || strlen($name)>100 || !$phone || !valid_password($password)) {
+if ($name === '' || strlen($name)>100 || !$phone || !valid_owner_password($password)) {
     fwrite(STDERR,"Invalid name, mobile number or password (10–72 bytes required).\n");
     exit(1);
 }
