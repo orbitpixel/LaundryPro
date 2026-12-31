@@ -467,10 +467,10 @@ try {
             $errors[]='Enter a valid profile name (up to 100 bytes).';
         }
         owner_profile_view($user,$name,$errors);
-    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-address-edit','customer-address-delete'],true)) {
+    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-password-reset','customer-address-edit','customer-address-delete'],true)) {
         $user=require_role('owner');
         $method=$_SERVER['REQUEST_METHOD'];
-        $writeOnly=in_array($route,['customer-state','customer-address-delete'],true);
+        $writeOnly=in_array($route,['customer-state','customer-password-reset','customer-address-delete'],true);
         $allowed=$writeOnly?['POST']:($route==='customers'?['GET']:['GET','POST']);
         if (!in_array($method,$allowed,true)) { http_response_code(405); header('Allow: '.implode(', ',$allowed)); exit('Method not allowed.'); }
         if (!accounts_ready()) { accounts_migration_view($user); }
@@ -492,6 +492,13 @@ try {
                     try { $message=customer_change_state($id,$action);flash($message); }
                     catch (DomainException $ex) { flash($ex->getMessage(),'warning');redirect('customer-edit',['id'=>$id]); }
                     if ($message==='Customer deleted.') redirect('customers');
+                    redirect('customer-edit',['id'=>$id]);
+                } elseif ($route==='customer-password-reset') {
+                    if (field('confirm')!=='1') { http_response_code(400); exit('Verify the customer identity first.'); }
+                    try {
+                        customer_reset_password($id,password_field('password'),password_field('confirm_password'));
+                        flash('Customer password reset. All previous sign-ins have been revoked.');
+                    } catch (DomainException $ex) { flash($ex->getMessage(),'warning'); }
                     redirect('customer-edit',['id'=>$id]);
                 } elseif ($route==='customer-address-delete') {
                     $addressId=catalog_id(field('address_id'));

@@ -138,6 +138,11 @@ assert sql("SELECT COUNT(*) FROM laundry_guest_customers WHERE user_id="+guest_i
 guest=client();assert "incorrect" in login(guest,"9000008013")
 reg=get(guest,"register")
 assert "An account could not be created" in get(guest,"register",{"csrf":token(reg),"phone":"9000008013","name":"Imposter","password":"test-password-123","confirm_password":"test-password-123"})
+# A password reset cannot bypass the guest's identity-verified activation flow.
+assert "Reset password" not in get(owner,"customer-edit&id="+guest_id)
+guest_hash=sql("SELECT password_hash FROM users WHERE id="+guest_id)
+assert "Activate this customer account" in post(owner,"customer-password-reset&id="+guest_id,{"confirm":"1","password":"test-password-456","confirm_password":"test-password-456"})
+assert sql("SELECT password_hash FROM users WHERE id="+guest_id)==guest_hash
 invite=post(owner,"guest-invite",{"id":guest_id,"confirm":"1"})
 code=re.search(r"activation code \(valid 24 hours\): ([a-f0-9]{32})",invite).group(1)
 act=get(guest,"activate-customer")
@@ -147,6 +152,7 @@ assert "Account activated" in get(guest,"activate-customer",{"csrf":token(act),"
 assert "Guest Pickup" in login(guest,"9000008013")
 assert f"LP-{guest_order:06d}" in get(guest,"orders")
 assert sql("SELECT COUNT(*) FROM laundry_guest_customers WHERE user_id="+guest_id)=="0"
+assert "Reset password" in get(owner,"customer-edit&id="+guest_id)
 # Walk-in order has no fabricated residential address and uses normal payment processing.
 form=lookup("9000008014","walkin")
 data=create_data(form,"9000008014",name="Walk-in Guest")

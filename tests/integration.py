@@ -831,6 +831,49 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     assert "Welcome back" in request(stale_device,"dashboard")
     assert "Updated Customer" in login_customer(managed,"9876543214")
 
+    # Owner password reset must validate the request and revoke both sessions and remembered devices.
+    reset_route=f"customer-password-reset&id={managed_id}"
+    reset_page=request(owner,target_route)
+    assert "Reset password" in reset_page and 'name="confirm_password"' in reset_page
+    reset_password="new-test-password-456"
+    reset_data=dict(csrf=csrf(reset_page),password=reset_password,confirm_password=reset_password,confirm="1")
+    original_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={managed_id}")
+    other_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={other_id}")
+    request(owner,reset_route,expected=405)
+    request(owner,reset_route,dict(password=reset_password),expected=403)
+    request(customer,reset_route,dict(reset_data,csrf=csrf(request(customer,"dashboard"))),expected=403)
+    anonymous,_=client()
+    request(anonymous,reset_route,dict(reset_data,csrf=csrf(request(anonymous,"owner-login"))))
+    request(owner,f"customer-password-reset&id={owner_id}",reset_data,expected=404)
+    request(owner,reset_route,dict(reset_data,confirm=""),expected=400)
+    assert "Passwords do not match" in request(owner,reset_route,dict(reset_data,confirm_password="different-password"))
+    assert "Choose a password" in request(owner,reset_route,dict(reset_data,password="short",confirm_password="short"))
+    assert original_hash==test_db_sql(f"SELECT password_hash FROM users WHERE id={managed_id}")
+    assert "Updated Customer" in request(managed,"dashboard")
+    stale_password_session,_=clone_browser(managed_jar)
+    stale_password_device,_=clone_browser(managed_jar,True)
+    version=int(test_db_sql(f"SELECT session_version FROM laundry_customer_access WHERE user_id={managed_id}"))
+    assert "Customer password reset" in request(owner,reset_route,reset_data)
+    new_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={managed_id}")
+    assert new_hash!=original_hash and reset_password not in new_hash
+    assert other_hash==test_db_sql(f"SELECT password_hash FROM users WHERE id={other_id}")
+    assert test_db_sql(f"SELECT state,session_version FROM laundry_customer_access WHERE user_id={managed_id}")==f"active\t{version+1}"
+    assert test_db_sql(f"SELECT COUNT(*) FROM remembered_devices WHERE user_id={managed_id}")=="0"
+    assert "Welcome back" in request(stale_password_session,"dashboard")
+    assert "Welcome back" in request(stale_password_device,"dashboard")
+    assert "Welcome back" in request(managed,"dashboard")
+    # Avoid rate-limit interference from earlier login scenarios in the disposable test DB.
+    test_db_sql("DELETE FROM login_attempts")
+    assert "The mobile number or password is incorrect" in login_customer(managed,"9876543214")
+    assert "Updated Customer" in request(managed,"login",dict(csrf=csrf(request(managed,"login")),phone="9876543214",password=reset_password))
+    assert "20 Updated Road" in request(managed,"addresses")
+    assert reset_password not in request(owner,target_route)
+    assert "Customer disabled" in admin_customer_action(managed_id,"disable")
+    assert "Reset password" not in request(owner,target_route)
+    assert "Only active customers" in request(owner,reset_route,reset_data)
+    assert new_hash==test_db_sql(f"SELECT password_hash FROM users WHERE id={managed_id}")
+    assert "Customer enabled" in admin_customer_action(managed_id,"enable")
+
     # No-history deletion cascades only the account's own saved addresses/devices.
     assert "Customer deleted" in admin_customer_action(managed_id,"delete")
     assert test_db_sql(f"SELECT COUNT(*) FROM users WHERE id={managed_id}")=="0"
@@ -861,7 +904,7 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     assert "88 Future Road" in request(customer,"addresses")
     assert original_history==paper(document(owner,notification_order,"invoice"))
     assert original_snapshot==test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={notification_order}")
-    print("Customer administration: migration, profile, role isolation, edit validation, scoped addresses, session/device revocation, deletion, reversible archival and immutable billing passed.")
+    print("Customer administration: migration, profile, role isolation, edit validation, scoped addresses, session/device revocation, password reset, deletion, reversible archival and immutable billing passed.")
 
 # Invoice prefix settings on an upgraded database.
 def save_prefix(prefix, browser=owner, expected=200):

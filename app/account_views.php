@@ -75,6 +75,19 @@ function customer_manage_view(array $user,array $customer,array $values,array $e
             </section></div>
             <div class="col-lg-5"><section class="surface h-100"><h2 class="h5 mb-3">Account access</h2>
                 <?php if (manager_guest($id)&&$state==='active'): ?><div class="alert alert-info"><strong>App access not activated</strong><p class="small mb-2">After verifying this customer's identity and mobile number in person, issue a private one-time activation code. The customer can set their password and view their existing orders.</p><form method="post" action="<?=e(url('guest-invite'))?>"><?=csrf_input()?><input type="hidden" name="id" value="<?=$id?>"><label class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="1" required> I verified the customer's identity and mobile number.</label><button class="btn btn-outline-secondary btn-sm" type="submit">Generate activation code</button></form></div><?php endif; ?>
+                <?php if ($state==='active'&&!manager_guest($id)): ?>
+                    <details class="mb-3 border rounded p-3">
+                        <summary class="fw-semibold">Reset password</summary>
+                        <form class="mt-3" method="post" action="<?=e(url('customer-password-reset',['id'=>$id]))?>">
+                            <?=csrf_input()?>
+                            <p class="text-secondary small">Set a new password only after verifying the customer's identity. This signs the customer out on all devices. Share the new password privately.</p>
+                            <div class="mb-3"><label class="form-label" for="new-password">New password</label><input class="form-control" id="new-password" name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required><small class="text-secondary">10–72 bytes.</small></div>
+                            <div class="mb-3"><label class="form-label" for="confirm-password">Confirm new password</label><input class="form-control" id="confirm-password" name="confirm_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></div>
+                            <div class="form-check mb-3"><input class="form-check-input" id="confirm-password-reset" name="confirm" value="1" type="checkbox" required><label class="form-check-label small" for="confirm-password-reset">I verified this customer's identity.</label></div>
+                            <button class="btn btn-primary" type="submit">Reset password</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
                 <p class="text-secondary small">Disabled or archived customers cannot sign in or continue using existing sessions. Existing orders and billing are not deleted.</p>
                 <form method="post" action="<?=e(url('customer-state',['id'=>$id]))?>"><?=csrf_input()?>
                     <input type="hidden" name="action" value="<?=$state==='active'?'disable':($state==='disabled'?'enable':'restore')?>">

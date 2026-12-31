@@ -97,6 +97,26 @@ function customer_update(int $id,array $values): void {
         throw $ex;
     }
 }
+/** Replace a registered customer's password and invalidate all earlier sign-ins atomically. */
+function customer_reset_password(int $id,string $password,string $confirmation): void {
+    if (!accounts_ready()) throw new DomainException('Complete customer management setup first.');
+    if (!valid_password($password)) throw new DomainException('Choose a password of 10–72 bytes.');
+    if ($password!==$confirmation) throw new DomainException('Passwords do not match.');
+    $hash=password_hash($password,PASSWORD_DEFAULT);
+    $pdo=db();$pdo->beginTransaction();
+    try {
+        $customer=customer_lock($pdo,$id);
+        if ($customer['state']!=='active') throw new DomainException('Only active customers can have their password reset.');
+        if (manager_guest($id)) throw new DomainException('Activate this customer account before resetting its password.');
+        $pdo->prepare("UPDATE users SET password_hash=? WHERE id=? AND role='customer'")->execute([$hash,$id]);
+        // Keep the account active, advance its session version and revoke remembered devices.
+        customer_state_write($pdo,$id,$customer['state']);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+}
 function customer_change_state(int $id,string $action): string {
     $pdo=db();$pdo->beginTransaction();
     try {
