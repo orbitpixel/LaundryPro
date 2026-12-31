@@ -753,6 +753,7 @@ def clone_browser(jar,device_only=False):
 
 if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     request(owner,"customers",expected=503)
+    request(owner,"customer-create",expected=503)
     before=test_db_sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM addresses),(SELECT COUNT(*) FROM laundry_orders),(SELECT COUNT(*) FROM laundry_payments),(SELECT COUNT(*) FROM laundry_invoices),(SELECT COUNT(*) FROM laundry_receipts)")
     test_db_sql(migration="007_customer_management.sql")
     test_db_sql(migration="007_customer_management.sql")
@@ -894,6 +895,48 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     six_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543216'"))
     assert "Customer deleted" in admin_customer_action(six_id,"delete")
 
+    # Admin/manager creation uses the normal customer role and preserves the owner's session.
+    create_route="customer-create"
+    assert "Add customer" in request(owner,"customers")
+    create_page=request(owner,create_route)
+    assert 'name="confirm_password"' in create_page and 'name="role"' not in create_page
+    panel_password="c8!A6z"
+    panel_data=dict(csrf=csrf(create_page),name="Panel Customer",phone="+91 98765 43217",password=panel_password,confirm_password=panel_password,confirm="1")
+    initial_count=test_db_sql("SELECT COUNT(*) FROM users")
+    request(customer,create_route,expected=403)
+    request(customer,create_route,dict(panel_data,csrf=csrf(request(customer,"dashboard"))),expected=403)
+    request(guest,create_route)
+    request(guest,create_route,dict(panel_data,csrf=csrf(request(guest,"owner-login"))))
+    request(owner,create_route,dict(panel_data,csrf=""),expected=403)
+    assert "valid full name" in request(owner,create_route,dict(panel_data,name=""))
+    assert "valid Indian mobile" in request(owner,create_route,dict(panel_data,phone="invalid"))
+    assert "6–72 bytes" in request(owner,create_route,dict(panel_data,password="short",confirm_password="short"))
+    assert "Passwords do not match" in request(owner,create_route,dict(panel_data,confirm_password="different"))
+    assert "have permission" in request(owner,create_route,dict(panel_data,confirm=""))
+    assert "already registered" in request(owner,create_route,dict(panel_data,phone="9876543212"))
+    assert "already registered" in request(owner,create_route,dict(panel_data,phone="9876543210"))
+    assert initial_count==test_db_sql("SELECT COUNT(*) FROM users")
+    result=request(owner,create_route,dict(panel_data,role="owner"))
+    assert "Customer created" in result and "Panel Customer" in result and "Add address" in result
+    assert panel_password not in result
+    panel_id=int(test_db_sql("SELECT id FROM users WHERE phone='+919876543217'"))
+    assert test_db_sql(f"SELECT role FROM users WHERE id={panel_id}")=="customer"
+    panel_hash=test_db_sql(f"SELECT password_hash FROM users WHERE id={panel_id}")
+    assert panel_password not in panel_hash
+    assert "already registered" in request(owner,create_route,dict(panel_data,name="Duplicate",password="otherpw",confirm_password="otherpw"))
+    assert test_db_sql(f"SELECT name,password_hash FROM users WHERE id={panel_id}")==f"Panel Customer\t{panel_hash}"
+    assert "Good to see you, Test Owner" in request(owner,"admin")
+    assert test_db_sql("SELECT COUNT(*) FROM users WHERE role='owner'")=="1"
+    assert f'data-customer-id="{panel_id}"' in request(owner,"customers&q=Panel+Customer&status=active")
+    panel_browser,_=client()
+    assert "Panel Customer" in request(panel_browser,"login",dict(csrf=csrf(request(panel_browser,"login")),phone="9876543217",password=panel_password))
+    panel_address_route=f"customer-address-edit&id={panel_id}"
+    panel_address_data=dict(csrf=csrf(request(owner,panel_address_route)),label="Home",address_line="17 Panel Road",locality="Test Area",city="Pune",state="Maharashtra",postal_code="411001",landmark="")
+    assert "Address added" in request(owner,panel_address_route,panel_address_data)
+    assert "17 Panel Road" in request(panel_browser,"addresses")
+    assert "Customer deleted" in admin_customer_action(panel_id,"delete")
+    assert initial_count==test_db_sql("SELECT COUNT(*) FROM users")
+
     # A customer with orders is archived, not hard-deleted; records remain visible.
     other_count=test_db_sql(f"SELECT COUNT(*) FROM laundry_orders WHERE user_id={other_id}")
     historical_receipt=paper(document(owner,second,"receipt"))
@@ -916,7 +959,7 @@ if os.environ.get("LP_TEST_APPLY_CUSTOMER_MIGRATION")=="1":
     assert "88 Future Road" in request(customer,"addresses")
     assert original_history==paper(document(owner,notification_order,"invoice"))
     assert original_snapshot==test_db_sql(f"SELECT order_snapshot FROM laundry_invoices WHERE order_id={notification_order}")
-    print("Customer administration: migration, profile, role isolation, edit validation, scoped addresses, session/device revocation, password reset, deletion, reversible archival and immutable billing passed.")
+    print("Customer administration: migration, profile, role isolation, customer creation, edit validation, scoped addresses, session/device revocation, password reset, deletion, reversible archival and immutable billing passed.")
 
 # Invoice prefix settings on an upgraded database.
 def save_prefix(prefix, browser=owner, expected=200):

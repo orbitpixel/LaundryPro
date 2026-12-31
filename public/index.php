@@ -467,7 +467,7 @@ try {
             $errors[]='Enter a valid profile name (up to 100 bytes).';
         }
         owner_profile_view($user,$name,$errors);
-    } elseif (in_array($route,['customers','customer-edit','customer-state','customer-password-reset','customer-address-edit','customer-address-delete'],true)) {
+    } elseif (in_array($route,['customers','customer-create','customer-edit','customer-state','customer-password-reset','customer-address-edit','customer-address-delete'],true)) {
         $user=require_role('owner');
         $method=$_SERVER['REQUEST_METHOD'];
         $writeOnly=in_array($route,['customer-state','customer-password-reset','customer-address-delete'],true);
@@ -481,6 +481,23 @@ try {
             $page=is_string($pageRaw)?(catalog_id($pageRaw)??1):1;
             [$rows,$page,$pages,$total]=customer_list($query,$state,$page);
             customers_view($user,$rows,$query,$state,$page,$pages,$total);
+        } elseif ($route==='customer-create') {
+            $values=['name'=>'','phone'=>''];
+            if ($post) {
+                [$values,$errors]=account_values();
+                $password=password_field('password');
+                if (!valid_password($password)) $errors[]='Choose a password of 6–72 bytes.';
+                if ($password!==password_field('confirm_password')) $errors[]='Passwords do not match.';
+                if (field('confirm')!=='1') $errors[]='Confirm that you verified the customer’s mobile number and have permission to create the account.';
+                if (!$errors) {
+                    try {
+                        $id=customer_create($values,$password);
+                        flash('Customer created. You can add pickup addresses or share the sign-in details privately.');
+                        redirect('customer-edit',['id'=>$id]);
+                    } catch (DomainException $ex) { $errors[]=$ex->getMessage(); }
+                }
+            }
+            customer_create_view($user,$values,$errors);
         } else {
             $raw=$_GET['id']??'';$id=is_string($raw)?catalog_id($raw):null;
             if (!$id||!($customer=customer_get($id))) { http_response_code(404); exit('Customer not found.'); }

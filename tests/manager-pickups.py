@@ -141,6 +141,11 @@ assert "An account could not be created" in get(guest,"register",{"csrf":token(r
 # A password reset cannot bypass the guest's identity-verified activation flow.
 assert "Reset password" not in get(owner,"customer-edit&id="+guest_id)
 guest_hash=sql("SELECT password_hash FROM users WHERE id="+guest_id)
+# Add customer cannot overwrite an existing guest or bypass the activation flow.
+assert "already registered" in post(owner,"customer-create",{"name":"Duplicate Guest","phone":"9000008013","password":"test-password-456","confirm_password":"test-password-456","confirm":"1"})
+assert sql("SELECT password_hash FROM users WHERE id="+guest_id)==guest_hash
+assert sql("SELECT COUNT(*) FROM laundry_guest_customers WHERE user_id="+guest_id)=="1"
+
 assert "Activate this customer account" in post(owner,"customer-password-reset&id="+guest_id,{"confirm":"1","password":"test-password-456","confirm_password":"test-password-456"})
 assert sql("SELECT password_hash FROM users WHERE id="+guest_id)==guest_hash
 invite=post(owner,"guest-invite",{"id":guest_id,"confirm":"1"})
